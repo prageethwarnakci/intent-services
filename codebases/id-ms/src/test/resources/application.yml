@@ -1,0 +1,24 @@
+spring:
+  http:
+    converters:
+      # See src/main/resources/application.yml -- this test resource shadows it entirely on the
+      # test classpath (does not merge), so the same jackson2 preference must be repeated here.
+      preferred-json-mapper: jackson2
+  jpa:
+    open-in-view: false
+  datasource:
+    url: jdbc:h2:mem:intent-test;MODE=PostgreSQL;DATABASE_TO_UPPER=false;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
+intent:
+  security:
+    jwt-secret: intent-definition-ms-test-secret-1234567890
+    issuer: https://example-oex.test
+    audience: intent-definition-ms
+    roles-claim: roles

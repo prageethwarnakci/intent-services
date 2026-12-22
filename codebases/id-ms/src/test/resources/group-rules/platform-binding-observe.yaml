@@ -1,0 +1,38 @@
+# Group authorization fixture for the service token binding of platform entries: mode observe.
+# platform-ic-ms is the calling service's wildcard entry. The other platform entries list names that
+# differ from ic-ms (another service, another case, one character more), so that a token issued and
+# signed by each of them is a valid service token that platform-ic-ms does not list.
+# platform-limited is a platform entry bound to one key. platform-wide is a platform entry of two
+# roles, so that a token's roles can be told from the entry's. g1 and g2 are ordinary groups.
+mode: observe
+unconfiguredDefault: coarse-only
+groups:
+  platform-ic-ms:
+    platform: true
+    roles: [devops]
+    specifications: ['*']
+    peerIdentities: [ic-ms]
+  platform-limited:
+    platform: true
+    roles: [busops]
+    specifications: [hospital-slice]
+    peerIdentities: [other-ms]
+  platform-upper:
+    platform: true
+    roles: [devops]
+    peerIdentities: [IC-MS]
+  platform-longer:
+    platform: true
+    roles: [devops]
+    peerIdentities: [ic-ms2]
+  platform-wide:
+    platform: true
+    roles: [busops, devops]
+    specifications: [hospital-slice]
+    peerIdentities: [wide-ms]
+  g1:
+    roles: [busops]
+    specifications: [hospital-slice]
+  g2:
+    roles: [devops]
+    specifications: [campus-wifi]
