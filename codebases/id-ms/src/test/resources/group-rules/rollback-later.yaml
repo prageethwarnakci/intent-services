@@ -1,0 +1,7 @@
+# Group authorization fixture: the later file of a rollback. Group g1 no longer reaches campus-wifi.
+mode: enforce
+unconfiguredDefault: coarse-only
+groups:
+  g1:
+    roles: [busops]
+    specifications: [hospital-slice]

@@ -1,0 +1,195 @@
+spring:
+  application:
+    name: intent-definition-ms
+  http:
+    converters:
+      # Boot 4.1.1's default JSON converter is Jackson 3-based; this keeps
+      # MappingJackson2HttpMessageConverter (Jackson 2 / com.fasterxml.jackson.databind.ObjectMapper)
+      # as the wire converter so response JSON shape is unchanged.
+      preferred-json-mapper: jackson2
+  datasource:
+    url: ${INTENT_DATASOURCE_URL}
+    username: ${INTENT_DATASOURCE_USERNAME}
+    password: ${INTENT_DATASOURCE_PASSWORD}
+    driver-class-name: ${INTENT_DATASOURCE_DRIVER:org.postgresql.Driver}
+    hikari:
+      # The pool size and the wait for a pooled connection are stated, not left to the library
+      # defaults (10 connections and a 30 s wait), so a request that finds the pool used up fails
+      # after 5 s. Each instance holds at most maximum-pool-size connections; the database sees that
+      # many per replica. Both apply to every profile.
+      maximum-pool-size: ${INTENT_DATASOURCE_POOL_MAX_SIZE:10}
+      connection-timeout: ${INTENT_DATASOURCE_CONNECTION_TIMEOUT_MS:5000}
+  jpa:
+    open-in-view: false
+  flyway:
+    enabled: true
+    # The shared migrations, then the ones only one database takes: Boot replaces {vendor} with the
+    # id of the connected database, so PostgreSQL also reads db/postgresql and H2 also reads db/h2.
+    # The versions of the three folders share one sequence.
+    locations: classpath:db/migration,classpath:db/{vendor}
+    postgresql:
+      # Flyway's documentation says to turn its transactional advisory lock off for statements such
+      # as create index concurrently: with the default, Flyway holds the lock in a transaction and
+      # the concurrent build of V16 can wait on that transaction, so the rollout hangs. Session-level
+      # locks are used instead. This applies to every PostgreSQL migration.
+      transactional-lock: false
+  task:
+    scheduling:
+      # Two scheduler threads, so a long audit purge run cannot delay the webhook relay. Spring
+      # Boot's default is one.
+      pool:
+        size: 2
+logging:
+  structured:
+    format:
+      console: logstash
+      file: logstash
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,loggers
+  metrics:
+    export:
+      otlp:
+        enabled: true
+  otlp:
+    metrics:
+      export:
+        url: http://localhost:4318/v1/metrics
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        enabled: false
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: http://localhost:4318/v1/traces
+          # Boot 4.1.1's Transport enum only accepts GRPC/HTTP (relaxed-bound
+          # case-insensitively); the prior "http/protobuf" value no longer resolves and now
+          # fails context startup. HTTP is this transport's only non-gRPC option and defaults
+          # to protobuf encoding, so the wire behavior is unchanged.
+          transport: http
+      limits:
+        max-attributes: 64
+        max-attribute-value-length: 256
+
+# ADR-001: governed Resilience4j baseline for the service's synchronous remote dependencies:
+# webhook callback delivery to third-party subscriber endpoints, and the Redis cache backend used
+# in the prod/multi-replica profile. Webhook retry is handled by the durable webhook outbox itself
+# (see WebhookDeliveryAttemptService), not a synchronous Resilience4j Retry aspect, per ADR-001's
+# carve-out for asynchronous deliveries already recorded in an outbox. The Redis cache breaker
+# (id-ms-redis-cache, wired in IntentSpecificationReadCache) carries no Retry aspect: a cache miss
+# or a short-circuited call fails open to the source-of-truth store (id_ms_specification.md §3.12).
+# Only cache-backend failures (Spring's DataAccessException: connection failures, timeouts,
+# server/saturation errors) count toward opening it; a serialisation defect is a local fault, not a
+# backend failure, so it is ignored. The breaker has no health indicator because an open cache
+# breaker must not make readiness fail.
+resilience4j:
+  circuitbreaker:
+    instances:
+      id-ms-webhook-callback:
+        registerHealthIndicator: true
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: ${INTENT_WEBHOOK_CB_SLIDING_WINDOW_SIZE:20}
+        minimumNumberOfCalls: ${INTENT_WEBHOOK_CB_MINIMUM_CALLS:10}
+        failureRateThreshold: ${INTENT_WEBHOOK_CB_FAILURE_RATE_THRESHOLD:50}
+        slowCallRateThreshold: ${INTENT_WEBHOOK_CB_SLOW_CALL_RATE_THRESHOLD:50}
+        slowCallDurationThreshold: ${INTENT_WEBHOOK_CB_SLOW_CALL_DURATION:2s}
+        waitDurationInOpenState: ${INTENT_WEBHOOK_CB_WAIT_DURATION_OPEN:30s}
+        permittedNumberOfCallsInHalfOpenState: ${INTENT_WEBHOOK_CB_HALF_OPEN_CALLS:3}
+      id-ms-redis-cache:
+        registerHealthIndicator: false
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: ${INTENT_REDIS_CB_SLIDING_WINDOW_SIZE:20}
+        minimumNumberOfCalls: ${INTENT_REDIS_CB_MINIMUM_CALLS:10}
+        failureRateThreshold: ${INTENT_REDIS_CB_FAILURE_RATE_THRESHOLD:50}
+        slowCallRateThreshold: ${INTENT_REDIS_CB_SLOW_CALL_RATE_THRESHOLD:50}
+        slowCallDurationThreshold: ${INTENT_REDIS_CB_SLOW_CALL_DURATION:2s}
+        waitDurationInOpenState: ${INTENT_REDIS_CB_WAIT_DURATION_OPEN:30s}
+        permittedNumberOfCallsInHalfOpenState: ${INTENT_REDIS_CB_HALF_OPEN_CALLS:3}
+        recordExceptions:
+          - org.springframework.dao.DataAccessException
+        ignoreExceptions:
+          - org.springframework.data.redis.serializer.SerializationException
+
+intent:
+  security:
+    jwt-secret: ${INTENT_SECURITY_JWT_SECRET}
+    issuer: ${INTENT_SECURITY_JWT_ISSUER}
+    audience: ${INTENT_SECURITY_JWT_AUDIENCE}
+    roles-claim: ${INTENT_SECURITY_ROLES_CLAIM:roles}
+    service-jwt:
+      audience: ${INTENT_SECURITY_SERVICE_JWT_AUDIENCE:id-ms}
+  hub:
+    allow-http-callbacks: false
+    allow-private-network-callbacks: false
+    authorization-header: ${INTENT_HUB_AUTHORIZATION_HEADER:}
+    # RESIL-07's timeout budget for the id-ms-webhook-callback dependency: connection timeout and
+    # request/response timeout, externalized per sdd/core/resilience/policy.md §1 rather than
+    # hard-coded in JdkWebhookDeliverySender. Defaults match RESIL-07's governed values.
+    connect-timeout: ${INTENT_HUB_CONNECT_TIMEOUT:2s}
+    request-timeout: ${INTENT_HUB_REQUEST_TIMEOUT:10s}
+  # The schemas project the activation address test judges expressionSpecification.iri against
+  # (ID MS specification section 3.5). IC MS holds the same value.
+  expression-schema:
+    project-url: ${INTENT_EXPRESSION_SCHEMA_PROJECT_URL:https://git.example.com/example/group/ime/intents/intent-definition-schemas}
+  http:
+    max-request-bytes: ${INTENT_HTTP_MAX_REQUEST_BYTES:1048576}
+  cache:
+    single-resource-ttl-seconds: ${INTENT_CACHE_SINGLE_RESOURCE_TTL_SECONDS:300}
+    list-ttl-seconds: ${INTENT_CACHE_LIST_TTL_SECONDS:60}
+  audit:
+    retention:
+      # The purge is off by default, and a dry run counts and deletes nothing. The record that binds
+      # this block holds the same defaults and the validation. The two periods, allowed-read-days
+      # and governance-days, have no default and no entry here: they bind from
+      # INTENT_AUDIT_RETENTION_ALLOWED_READ_DAYS and INTENT_AUDIT_RETENTION_GOVERNANCE_DAYS, and
+      # when the purge is enabled start-up fails unless both are set.
+      enabled: ${INTENT_AUDIT_RETENTION_ENABLED:false}
+      dry-run: ${INTENT_AUDIT_RETENTION_DRY_RUN:true}
+      batch-size: ${INTENT_AUDIT_RETENTION_BATCH_SIZE:5000}
+      max-batches: ${INTENT_AUDIT_RETENTION_MAX_BATCHES:200}
+      cron: ${INTENT_AUDIT_RETENTION_CRON:0 15 * * * *}
+  external:
+    postgres:
+      enabled: false
+      host: localhost
+      port: 5432
+      database: intent
+      username: intent
+      schema: public
+    redis:
+      enabled: false
+      host: ${INTENT_REDIS_HOST:localhost}
+      port: ${INTENT_REDIS_PORT:6379}
+      namespace: ${INTENT_REDIS_NAMESPACE:intent}
+      # RESIL-07's timeout budget for the id-ms-redis-cache dependency: connection timeout and
+      # command timeout, externalized per sdd/core/resilience/policy.md §1 rather than hard-coded
+      # in ReadCacheConfiguration. Defaults match RESIL-07's governed values.
+      connect-timeout: ${INTENT_REDIS_CONNECT_TIMEOUT:2s}
+      command-timeout: ${INTENT_REDIS_COMMAND_TIMEOUT:10s}
+      # Deployed profiles (ADR-019 rule 16, ADR-020): a comma-separated host:port list switches the
+      # client to cluster mode; empty keeps the single node above. The credentials come from the
+      # secrets path, never from a literal.
+      cluster-nodes: ${INTENT_REDIS_CLUSTER_NODES:}
+      ssl-enabled: ${INTENT_REDIS_SSL_ENABLED:false}
+      username: ${INTENT_REDIS_USERNAME:}
+      password: ${INTENT_REDIS_PASSWORD:}
+    kafka:
+      enabled: false
+      bootstrap-servers: localhost:9092
+      topic-prefix: t7.intent.management.events
+    aws-secrets-manager:
+      enabled: false
+      region: ap-southeast-2
+      secret-prefix: intent/
+
+server:
+  port: 8080
+  tomcat:
+    max-http-form-post-size: 1MB
+    max-swallow-size: 1MB

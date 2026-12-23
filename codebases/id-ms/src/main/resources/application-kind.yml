@@ -1,0 +1,28 @@
+# Local kind cluster only -- never for a real deployment. It reaches the in-mesh PostgreSQL and a
+# plain, credential-free standalone Redis, both protected by the mesh's STRICT mTLS instead of
+# application-level TLS. The prod guards are @Profile(prod) and do not apply here.
+spring:
+  datasource:
+    url: ${INTENT_DATASOURCE_URL}
+    username: ${INTENT_DATASOURCE_USERNAME}
+    password: ${INTENT_DATASOURCE_PASSWORD}
+    driver-class-name: ${INTENT_DATASOURCE_DRIVER:org.postgresql.Driver}
+    hikari:
+      # The same lock timeout as the prod profile: a lock wait that lasts longer than this many
+      # milliseconds fails with SQLSTATE 55P03 and is answered as 409 CONCURRENT_MODIFICATION. It is
+      # set only in the profiles that reach PostgreSQL, because H2 takes the statement as its own
+      # session lock timeout and would replace the wait that the tests and the local profile choose.
+      connection-init-sql: SET lock_timeout = ${INTENT_DATASOURCE_LOCK_TIMEOUT_MS:5000}
+
+intent:
+  external:
+    postgres:
+      enabled: true
+    redis:
+      enabled: true
+      host: ${INTENT_REDIS_HOST:localhost}
+      port: ${INTENT_REDIS_PORT:6379}
+      cluster-nodes: ${INTENT_REDIS_CLUSTER_NODES:}
+      ssl-enabled: ${INTENT_REDIS_SSL_ENABLED:false}
+      username: ${INTENT_REDIS_USERNAME:}
+      password: ${INTENT_REDIS_PASSWORD:}

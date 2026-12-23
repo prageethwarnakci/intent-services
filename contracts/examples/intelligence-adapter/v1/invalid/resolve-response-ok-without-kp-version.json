@@ -1,0 +1,184 @@
+{
+  "$comment": "An ok resolve response must carry kpVersion.",
+  "requestId": "req-kp-001",
+  "correlationId": "corr-intent-create-001",
+  "specKey": "hospital-surgical-slice-spec",
+  "intentSpecification": {
+    "id": "ispec-hss-001",
+    "version": "1.20",
+    "major": 1
+  },
+  "intentId": "INT-HOSP-2026-001",
+  "intentVersion": "v1",
+  "status": "ok",
+  "completeness": "complete",
+  "entities": [
+    {
+      "ref": "e1",
+      "resolution": "resolved",
+      "id": "AU-NSW-SYD-HOSP-001",
+      "displayName": "Sydney-Main-Hospital",
+      "matchedBy": "alias"
+    }
+  ],
+  "unresolved": [],
+  "issues": [],
+  "knowledge": {
+    "profile": {
+      "resourceTypes": {
+        "location-service": "A connectivity service offered at a location.",
+        "access-resource": "An access link that delivers the service."
+      },
+      "roles": {
+        "primary": "Carries the service in normal operation.",
+        "secondary": "Takes over the service when its primary fails."
+      },
+      "relationshipTypes": {
+        "servedBy": {
+          "meaning": "This location service is delivered by the named resource.",
+          "description": ""
+        },
+        "pairedSecondary": {
+          "meaning": "This primary resource is paired with the named secondary.",
+          "description": ""
+        },
+        "protects": {
+          "meaning": "This secondary resource protects the named primary.",
+          "description": ""
+        }
+      },
+      "targetNames": {
+        "maxLatencyMs": "",
+        "minAvailabilityPercent": "",
+        "maxJitterMs": "",
+        "maxPacketLossPercent": ""
+      }
+    },
+    "resources": [
+      {
+        "resourceId": "AU-NSW-SYD-HOSP-001",
+        "resourceType": "location-service",
+        "roles": [
+          "primary",
+          "secondary"
+        ],
+        "attributes": {
+          "displayName": "Sydney-Main-Hospital",
+          "locationType": "hospital",
+          "geographicScope": "campus",
+          "serviceType": "surgical-connectivity",
+          "serviceClass": "critical-gold",
+          "capabilityStatus": "available",
+          "redundancyAvailable": "true",
+          "accessTechnologies": "5G, fibre"
+        },
+        "sla": {
+          "maxLatencyMs": 10,
+          "minAvailabilityPercent": 99.99,
+          "maxJitterMs": 2,
+          "maxPacketLossPercent": 0.01
+        },
+        "targetReferences": {
+          "optimiser": {
+            "target": "t7-gurobi-optimiser",
+            "model": "gurobi-surgical-slice-resource-selection-v1"
+          },
+          "orchestrator": {
+            "target": "t7-network-orchestrator",
+            "profile": "hospital-surgical-slice-apply-v1"
+          },
+          "observer": {
+            "target": "t7-observability-platform",
+            "profile": "critical-gold-assurance-observation-v1"
+          }
+        },
+        "relationships": [
+          {
+            "type": "servedBy",
+            "resourceId": "SYD-PRI-01"
+          },
+          {
+            "type": "servedBy",
+            "resourceId": "SYD-PRI-02"
+          },
+          {
+            "type": "servedBy",
+            "resourceId": "SYD-SEC-01"
+          },
+          {
+            "type": "servedBy",
+            "resourceId": "SYD-SEC-02"
+          }
+        ]
+      },
+      {
+        "resourceId": "SYD-PRI-01",
+        "resourceType": "access-resource",
+        "resourceClass": "critical-gold",
+        "roles": [
+          "primary"
+        ],
+        "attributes": {
+          "accessTechnology": "fibre",
+          "provider": "fixed-access-b"
+        },
+        "metrics": {
+          "benchmark": {
+            "latencyMs": 7,
+            "availabilityPercent": 99.996,
+            "jitterMs": 1.1,
+            "packetLossPercent": 0.004
+          },
+          "current": {
+            "observedAt": "2026-04-18T12:00:20+10:00",
+            "window": "PT5M",
+            "source": "telemetry",
+            "values": {
+              "latencyMs": 8.2
+            }
+          }
+        },
+        "relationships": [
+          {
+            "type": "pairedSecondary",
+            "resourceId": "SYD-SEC-01"
+          }
+        ]
+      },
+      {
+        "resourceId": "SYD-SEC-01",
+        "resourceType": "access-resource",
+        "resourceClass": "critical-gold",
+        "roles": [
+          "secondary"
+        ],
+        "attributes": {
+          "accessTechnology": "5G",
+          "provider": "mobile-access-b"
+        },
+        "metrics": {
+          "benchmark": {
+            "latencyMs": 10,
+            "availabilityPercent": 99.994,
+            "jitterMs": 1.8,
+            "packetLossPercent": 0.006
+          },
+          "current": {
+            "observedAt": "2026-04-18T12:00:20+10:00",
+            "window": "PT5M",
+            "source": "telemetry",
+            "values": {
+              "latencyMs": 10.4
+            }
+          }
+        },
+        "relationships": [
+          {
+            "type": "protects",
+            "resourceId": "SYD-PRI-01"
+          }
+        ]
+      }
+    ]
+  }
+}
