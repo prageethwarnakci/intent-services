@@ -1,0 +1,216 @@
+{
+  "resolve-request-body-carries-operation.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "not",
+    "path": ""
+  },
+  "resolve-request-body-carries-version.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "not",
+    "path": ""
+  },
+  "resolve-request-context-not-object.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "type",
+    "path": "/context"
+  },
+  "resolve-request-context-over-size-limit-escapes-and-numbers.json": {
+    "rule": "REQ_CONTEXT_SIZE_LIMIT",
+    "path": "/context"
+  },
+  "resolve-request-context-over-size-limit-multibyte.json": {
+    "rule": "REQ_CONTEXT_SIZE_LIMIT",
+    "path": "/context"
+  },
+  "resolve-request-context-over-size-limit.json": {
+    "rule": "REQ_CONTEXT_SIZE_LIMIT",
+    "path": "/context"
+  },
+  "resolve-request-entity-term-and-id.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "oneOf",
+    "path": "/scope/entities/0"
+  },
+  "resolve-request-major-version-mismatch.json": {
+    "rule": "REQ_MAJOR_VERSION",
+    "path": "/intentSpecification/major"
+  },
+  "resolve-request-major-zero.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "minimum",
+    "path": "/intentSpecification/major"
+  },
+  "resolve-request-member-as-string.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "type",
+    "path": "/scope/entities/0/members/0"
+  },
+  "resolve-request-missing-context-and-scope.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "anyOf",
+    "path": ""
+  },
+  "resolve-request-missing-freshness.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "required",
+    "path": "/freshness"
+  },
+  "resolve-request-missing-knowledge-required.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "required",
+    "path": "/knowledgeRequired"
+  },
+  "resolve-request-missing-limits.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "required",
+    "path": "/limits"
+  },
+  "resolve-request-missing-major.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "required",
+    "path": "/intentSpecification/major"
+  },
+  "resolve-request-missing-purpose.json": {
+    "rule": "REQ_SCHEMA",
+    "keyword": "required",
+    "path": "/purpose"
+  },
+  "resolve-response-attribute-not-text.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "type",
+    "path": "/knowledge/resources/0/attributes/redundancyAvailable"
+  },
+  "resolve-response-body-carries-operation.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "not",
+    "path": ""
+  },
+  "resolve-response-body-carries-version.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "not",
+    "path": ""
+  },
+  "resolve-response-box-migration-array-order-conflict.json": {
+    "rule": "RESP_NODE_CONFLICT",
+    "path": "/knowledge/resources/1/contains/1/contains/0"
+  },
+  "resolve-response-box-migration-case-variant-ancestor.json": {
+    "rule": "RESP_NODE_CYCLE",
+    "path": "/knowledge/resources/0/contains/0/contains/2"
+  },
+  "resolve-response-box-migration-case-variant-containment-cycle.json": {
+    "rule": "RESP_CONTAINMENT_CYCLE",
+    "path": "/knowledge/resources/2"
+  },
+  "resolve-response-box-migration-case-variant-containment-unresolved.json": {
+    "rule": "RESP_CONTAINMENT_UNRESOLVED",
+    "path": "/knowledge/resources/3/relationships/2"
+  },
+  "resolve-response-box-migration-case-variant-node-conflict.json": {
+    "rule": "RESP_NODE_CONFLICT",
+    "path": "/knowledge/resources/1/contains/1/contains/0"
+  },
+  "resolve-response-box-migration-case-variant-non-ascii.json": {
+    "rule": "RESP_CONTAINMENT_UNRESOLVED",
+    "path": "/knowledge/resources/3/relationships/1"
+  },
+  "resolve-response-box-migration-class-sla-unknown-target.json": {
+    "rule": "RESP_SLA_UNKNOWN_TARGET",
+    "path": "/knowledge/profile/classSla/standard/maxJitterMs"
+  },
+  "resolve-response-box-migration-containment-cycle.json": {
+    "rule": "RESP_CONTAINMENT_CYCLE",
+    "path": "/knowledge/resources/0"
+  },
+  "resolve-response-box-migration-containment-unresolved.json": {
+    "rule": "RESP_CONTAINMENT_UNRESOLVED",
+    "path": "/knowledge/resources/3/relationships/2"
+  },
+  "resolve-response-box-migration-forbidden-target.json": {
+    "rule": "RESP_TARGET_NOT_ALLOWED",
+    "path": "/knowledge/profile/targetReferences/optimiser/target"
+  },
+  "resolve-response-box-migration-limit-3-over-maximum.json": {
+    "rule": "RESP_CANDIDATE_MAXIMUM",
+    "path": "/knowledge/resources"
+  },
+  "resolve-response-box-migration-node-conflict.json": {
+    "rule": "RESP_NODE_CONFLICT",
+    "path": "/knowledge/resources/1/contains/1/contains/0"
+  },
+  "resolve-response-box-migration-node-cycle.json": {
+    "rule": "RESP_NODE_CYCLE",
+    "path": "/knowledge/resources/0/contains/0/contains/2"
+  },
+  "resolve-response-box-migration-sla-unknown-target.json": {
+    "rule": "RESP_SLA_UNKNOWN_TARGET",
+    "path": "/knowledge/resources/0/contains/0/sla/maxPortFlapsPerDay"
+  },
+  "resolve-response-contains-ids-not-nodes.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "type",
+    "path": "/knowledge/resources/0/contains/0/contains/0"
+  },
+  "resolve-response-contains-not-array.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "type",
+    "path": "/knowledge/resources/0/contains"
+  },
+  "resolve-response-hospital-echo-mismatch.json": {
+    "rule": "RESP_ECHO_MISMATCH",
+    "path": "/requestId"
+  },
+  "resolve-response-hospital-major-version-mismatch.json": {
+    "rule": "RESP_MAJOR_VERSION",
+    "path": "/intentSpecification/major"
+  },
+  "resolve-response-hospital-node-misplaced.json": {
+    "rule": "RESP_NODE_MISPLACED",
+    "path": "/knowledge/extension"
+  },
+  "resolve-response-kp-version-without-valid-for-seconds.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "required",
+    "path": "/kpVersion/validForSeconds"
+  },
+  "resolve-response-major-zero.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "minimum",
+    "path": "/intentSpecification/major"
+  },
+  "resolve-response-metric-not-number.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "type",
+    "path": "/knowledge/resources/1/metrics/benchmark/latencyMs"
+  },
+  "resolve-response-missing-identity-echo.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "required",
+    "path": "/intentSpecification"
+  },
+  "resolve-response-node-missing-resource-type.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "required",
+    "path": "/knowledge/resources/0/contains/0/contains/0/resourceType"
+  },
+  "resolve-response-ok-without-kp-version.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "required",
+    "path": "/kpVersion"
+  },
+  "resolve-response-relationship-type-without-meaning.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "required",
+    "path": "/knowledge/profile/relationshipTypes/carriedOn/meaning"
+  },
+  "resolve-response-sla-not-number.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "type",
+    "path": "/knowledge/resources/0/sla/maxLatencyMs"
+  },
+  "resolve-response-snapshot-not-kp-version.json": {
+    "rule": "RESP_SCHEMA",
+    "keyword": "required",
+    "path": "/kpVersion"
+  }
+}

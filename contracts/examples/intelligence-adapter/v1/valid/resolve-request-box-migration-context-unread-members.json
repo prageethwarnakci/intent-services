@@ -1,0 +1,57 @@
+{
+  "requestId": "req-kp-103",
+  "correlationId": "corr-boxmig-003",
+  "specKey": "box-migration-spec",
+  "intentSpecification": {
+    "id": "ispec-boxmig-001",
+    "version": "1.1",
+    "major": 1
+  },
+  "intentId": "INT-BOXMIG-2026-003",
+  "intentVersion": "v1",
+  "purpose": "network-device-migration",
+  "context": {
+    "targets": {
+      "maxDowntimeMinutes": 15,
+      "minAvailabilityPercent": 99.9,
+      "maxMigrationDurationHours": 6
+    },
+    "constraints": {
+      "boxPairs": {
+        "pair-1": [
+          "box-1",
+          "box-2"
+        ]
+      },
+      "timeWindow": {
+        "startDateTime": "2026-12-20T22:00:00+11:00",
+        "endDateTime": "2026-12-21T04:00:00+11:00"
+      },
+      "rollbackRequired": true,
+      "priority": "high",
+      "optimise": true
+    },
+    "preferences": {
+      "preferredMigrationStrategy": "phased-cutover",
+      "preferredExecutionWindow": "overnight"
+    }
+  },
+  "knowledgeRequired": [
+    "services-on-ports",
+    "containment",
+    "capability-metrics",
+    "current-performance",
+    "sla",
+    "target-references",
+    "profile"
+  ],
+  "freshness": {
+    "mode": "fresh-required",
+    "maxAgeSeconds": {
+      "default": 60
+    }
+  },
+  "limits": {
+    "maxCandidates": 500
+  }
+}

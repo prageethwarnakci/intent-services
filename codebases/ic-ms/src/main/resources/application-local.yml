@@ -1,0 +1,32 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:icms;MODE=PostgreSQL;DATABASE_TO_UPPER=false;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
+intent:
+  security:
+    jwt-secret: ${INTENT_SECURITY_JWT_SECRET:intent-controller-ms-local-secret-1234567890}
+    issuer: ${INTENT_SECURITY_JWT_ISSUER:https://example-oex.local}
+    audience: ${INTENT_SECURITY_JWT_AUDIENCE:intent-controller-ms}
+    roles-claim: ${INTENT_SECURITY_ROLES_CLAIM:roles}
+  id-ms:
+    # Matches id-ms's own application-local.yml JWT fixture so a locally-run IC MS can call a
+    # locally-run ID MS without extra setup.
+    service-jwt-secret: ${INTENT_ID_MS_SERVICE_JWT_SECRET:intent-definition-ms-local-secret-1234567890}
+    service-jwt-issuer: ${INTENT_ID_MS_SERVICE_JWT_ISSUER:https://example-oex.local}
+    service-jwt-audience: ${INTENT_ID_MS_SERVICE_JWT_AUDIENCE:intent-definition-ms}
+  external:
+    postgres:
+      enabled: false
+    redis:
+      enabled: false
+    kafka:
+      enabled: false
+    aws-secrets-manager:
+      enabled: false

@@ -1,0 +1,8 @@
+# Group authorization fixture: a wildcard in an entry that is not a platform entry.
+# Start-up must refuse this file.
+mode: enforce
+unconfiguredDefault: coarse-only
+groups:
+  g1:
+    roles: [busops]
+    specifications: ['*']

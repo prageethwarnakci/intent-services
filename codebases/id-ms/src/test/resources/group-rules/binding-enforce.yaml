@@ -1,0 +1,15 @@
+# Group authorization fixture for the binding tests: mode enforce, unconfiguredDefault coarse-only.
+# g1 holds busops and one key; nolist holds devops and has no specifications list at all; emptylist
+# holds busops and an empty specifications list. The two groups with no key can pass the role rule
+# of a create and still own no key.
+mode: enforce
+unconfiguredDefault: coarse-only
+groups:
+  g1:
+    roles: [busops]
+    specifications: [hospital-slice]
+  nolist:
+    roles: [devops]
+  emptylist:
+    roles: [busops]
+    specifications: []

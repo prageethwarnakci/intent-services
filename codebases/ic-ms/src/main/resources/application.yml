@@ -1,0 +1,187 @@
+spring:
+  application:
+    name: intent-controller-ms
+  http:
+    converters:
+      # Boot 4.1.1's default JSON converter is Jackson 3-based; this keeps
+      # MappingJackson2HttpMessageConverter (Jackson 2 / com.fasterxml.jackson.databind.ObjectMapper)
+      # as the wire converter so response JSON shape is unchanged.
+      preferred-json-mapper: jackson2
+  profiles:
+    group:
+      local: local
+      dev: dev
+  datasource:
+    url: ${INTENT_DATASOURCE_URL}
+    username: ${INTENT_DATASOURCE_USERNAME}
+    password: ${INTENT_DATASOURCE_PASSWORD}
+    driver-class-name: ${INTENT_DATASOURCE_DRIVER:org.postgresql.Driver}
+  jpa:
+    open-in-view: false
+  flyway:
+    enabled: true
+  kafka:
+    bootstrap-servers: ${intent.external.kafka.bootstrap-servers}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: ${INTENT_KAFKA_CONSUMER_GROUP_ID:intent-controller-ms}
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+      # Required for IntentProjectionEventListener's redelivery contract (see its javadoc): with
+      # the Kafka client default of true, offsets commit on a background timer regardless of
+      # whether the listener threw, so an uncaught exception would not actually prevent the
+      # offset from committing and redelivery would never happen.
+      enable-auto-commit: false
+logging:
+  structured:
+    format:
+      console: logstash
+      file: logstash
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,loggers
+  metrics:
+    export:
+      otlp:
+        enabled: true
+  otlp:
+    metrics:
+      export:
+        url: http://localhost:4318/v1/metrics
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        enabled: false
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: http://localhost:4318/v1/traces
+          # Boot 4.1.1's Transport enum only accepts GRPC/HTTP (relaxed-bound
+          # case-insensitively); the prior "http/protobuf" value no longer resolves and now
+          # fails context startup. HTTP is this transport's only non-gRPC option and defaults
+          # to protobuf encoding, so the wire behavior is unchanged.
+          transport: http
+      limits:
+        max-attributes: 64
+        max-attribute-value-length: 256
+
+intent:
+  security:
+    jwt-secret: ${INTENT_SECURITY_JWT_SECRET}
+    issuer: ${INTENT_SECURITY_JWT_ISSUER}
+    audience: ${INTENT_SECURITY_JWT_AUDIENCE}
+    roles-claim: ${INTENT_SECURITY_ROLES_CLAIM:roles}
+  external:
+    postgres:
+      enabled: false
+      host: localhost
+      port: 5432
+      database: intent
+      username: intent
+      schema: public
+    redis:
+      enabled: false
+      host: ${INTENT_REDIS_HOST:localhost}
+      port: ${INTENT_REDIS_PORT:6379}
+      namespace: ${INTENT_REDIS_NAMESPACE:intent}
+      # Deployed profiles (ADR-019 rule 16, ADR-020): a comma-separated host:port list switches the
+      # client to cluster mode; empty keeps the single node above. The credentials come from the
+      # secrets path, never from a literal.
+      cluster-nodes: ${INTENT_REDIS_CLUSTER_NODES:}
+      ssl-enabled: ${INTENT_REDIS_SSL_ENABLED:false}
+      username: ${INTENT_REDIS_USERNAME:}
+      password: ${INTENT_REDIS_PASSWORD:}
+    kafka:
+      enabled: false
+      bootstrap-servers: localhost:9092
+      topic-prefix: t7.intent.management.events
+    aws-secrets-manager:
+      enabled: false
+      region: ap-southeast-2
+      secret-prefix: intent/
+  id-ms:
+    base-url: ${INTENT_ID_MS_BASE_URL:http://localhost:8080}
+    active-specification-cache-ttl: ${INTENT_ID_MS_ACTIVE_SPEC_CACHE_TTL:5m}
+    # Temporary shared-secret trust for the IC MS -> ID MS service call; see
+    # IdMsClientProperties javadoc for the mTLS follow-up.
+    service-jwt-secret: ${INTENT_ID_MS_SERVICE_JWT_SECRET}
+    service-jwt-issuer: ${INTENT_ID_MS_SERVICE_JWT_ISSUER}
+    service-jwt-audience: ${INTENT_ID_MS_SERVICE_JWT_AUDIENCE}
+    service-jwt-role: ${INTENT_ID_MS_SERVICE_JWT_ROLE:devops}
+  cache:
+    single-resource-ttl-seconds: ${INTENT_CACHE_SINGLE_RESOURCE_TTL_SECONDS:300}
+    list-ttl-seconds: ${INTENT_CACHE_LIST_TTL_SECONDS:60}
+  hub:
+    allow-http-callbacks: ${INTENT_HUB_ALLOW_HTTP_CALLBACKS:false}
+    allow-private-network-callbacks: ${INTENT_HUB_ALLOW_PRIVATE_NETWORK_CALLBACKS:false}
+    authorization-header: ${INTENT_HUB_AUTHORIZATION_HEADER:}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      ic-ms-id-ms-lookup:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 2s
+        slow-call-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        record-exceptions:
+          - com.intentplatform.intentcontrollerms.client.IdMsLookupRemoteFailureException
+      # ADR-001: governed baseline for the webhook callback delivery dependency (the service's
+      # other synchronous remote call, to third-party subscriber endpoints). Retry is handled by
+      # the durable webhook outbox itself (see WebhookDeliveryAttemptService), not a synchronous
+      # Resilience4j Retry aspect, per ADR-001's carve-out for asynchronous deliveries already
+      # recorded in an outbox -- so, unlike ic-ms-id-ms-lookup above, there is no matching
+      # resilience4j.retry instance for this dependency.
+      ic-ms-webhook-callback:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 2s
+        slow-call-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        record-exceptions:
+          - com.intentplatform.intentcontrollerms.persistence.WebhookDeliveryFailedException
+      # ADR-019: the Redis read cache is a copy, never a hard dependency. No health indicator (an
+      # open breaker must not fail readiness), no retry (a failed cache call is a miss), and only
+      # backend failures count: a serialisation defect is a local fault.
+      ic-ms-redis-cache:
+        register-health-indicator: false
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 2s
+        slow-call-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        record-exceptions:
+          - org.springframework.dao.DataAccessException
+        ignore-exceptions:
+          - org.springframework.data.redis.serializer.SerializationException
+  retry:
+    instances:
+      ic-ms-id-ms-lookup:
+        max-attempts: 3
+        wait-duration: 500ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        exponential-max-wait-duration: 5s
+        retry-exceptions:
+          - com.intentplatform.intentcontrollerms.client.IdMsLookupRemoteFailureException
+
+server:
+  port: 8080

@@ -1,0 +1,28 @@
+# ADR-020: the connection to the managed PostgreSQL requires TLS with full server certificate
+# verification, whatever the JDBC URL held in the secret says. The certificate bundle is platform
+# trust configuration; sslrootcert names the delivered file.
+spring:
+  datasource:
+    hikari:
+      data-source-properties:
+        sslmode: verify-full
+        sslrootcert: ${INTENT_DATASOURCE_SSL_ROOT_CERT}
+      # Bounds every wait for a database lock, the row locks and the lineage advisory lock alike: a
+      # statement that waits longer than this many milliseconds fails with SQLSTATE 55P03, which the
+      # service answers as 409 CONCURRENT_MODIFICATION. The statement runs once for each new
+      # connection and applies to each lock acquisition separately. It is set only in the profiles
+      # that reach PostgreSQL: H2 takes the same statement as its own session lock timeout and would
+      # replace the wait that the tests and the local profile choose.
+      connection-init-sql: SET lock_timeout = ${INTENT_DATASOURCE_LOCK_TIMEOUT_MS:5000}
+
+intent:
+  external:
+    postgres:
+      enabled: true
+    # Task 99 / ADR-001: the shipped Helm chart runs replicaCount > 1. The read cache's
+    # non-Redis fallback (TtlConcurrentMapCacheManager) is per-instance -- its entries expire on
+    # the same TTLs as the Redis path, but a write on one pod never invalidates another pod's
+    # cache. Redis is required whenever this profile is active; see ReadCacheConfiguration for
+    # the startup-time enforcement.
+    redis:
+      enabled: true

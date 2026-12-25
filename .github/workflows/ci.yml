@@ -1,0 +1,663 @@
+# CI for the five services and the contract-conformance harness. It runs ONLY in the public CI mirror,
+# prageethwarnakci/intent-services: every job below is guarded by the repository name, so it is skipped in the private
+# source repository and in any fork. The source repository's publisher pushes one masked snapshot per branch to the
+# mirror; a push of that snapshot starts this workflow there. This file is not part of any branch: the publisher injects
+# it from the source's default branch into every snapshot, so a branch cannot change what runs with the mirror's secrets.
+#
+# The first job, plan (scripts/plan-mirror-ci.sh), compares the snapshot with the mirror's main and selects which of the
+# six jobs below run. On a branch, a service job runs only when its own folder changed, and a job that reads a shared
+# input (the contracts, the chart fixtures) also runs when that input changed. The plan selects every job for main, for
+# a manual start, for a change to any other path (the toolchain pin, this workflow, the scripts) and whenever it cannot
+# read the difference, so it never runs less than the full set when it is unsure.
+#
+# The two report jobs post a `mirror-ci` commit status to the source commit named in the snapshot's `Source-Commit:`
+# line (scripts/post-mirror-ci-status.sh), so the result shows on the source repository's commit. The status is
+# `success` only when the plan succeeded and every job it selected succeeded; a job it did not select is ignored.
+#
+# The mirror is public, so no job uploads logs or reports, and the first step of each of the six jobs hides the words
+# in LOG_MASK_VALUES.
+
+name: CI
+
+on:
+  push:
+    branches: [ '**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per branch: a newer push cancels the older run of the same branch, but never a run on main. A cancelled run
+# would leave its source commit with no real result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Selects the jobs of this run: one output per job (`true` or `false`) and `selection`, the names of the selected jobs
+  # or `none`, which the final report reads. It holds no secret, so it has no log-mask step.
+  #
+  # The step fetches one commit of the mirror's main, lists the paths that differ from this snapshot into a file and
+  # gives the list to the script on its standard input. A pipe or a shell variable would lose the NUL bytes that keep an
+  # odd path intact, and a pipe would also hide a failed diff. When the fetch or the diff fails, the script is told so
+  # (--no-diff) and selects every job; a failure of the script itself fails the step, so no job is skipped in silence.
+  #
+  # The workflow token is in the environment of this step, so the diff and the script inherit it, but the header that
+  # carries it is built for the fetch command only: nothing stores or prints it. The event name and the ref reach the
+  # script through env and are quoted, because a branch name is text a stranger chooses.
+  plan:
+    name: Plan which jobs the branch needs
+    if: github.repository == 'prageethwarnakci/intent-services'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      ia-ms: ${{ steps.plan.outputs.ia-ms }}
+      ic-ms: ${{ steps.plan.outputs.ic-ms }}
+      icb-ms: ${{ steps.plan.outputs.icb-ms }}
+      id-ms: ${{ steps.plan.outputs.id-ms }}
+      ii-ms: ${{ steps.plan.outputs.ii-ms }}
+      conformance: ${{ steps.plan.outputs.conformance }}
+      selection: ${{ steps.plan.outputs.selection }}
+
+    steps:
+    - name: Checkout the scripts
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        sparse-checkout: scripts
+        persist-credentials: false
+
+    - name: Select the jobs to run
+      id: plan
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SERVER_URL: ${{ github.server_url }}
+        REPO: ${{ github.repository }}
+        EVENT: ${{ github.event_name }}
+        REF: ${{ github.ref }}
+      run: |
+        changed="${RUNNER_TEMP}/changed-paths.z"
+        auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n')"
+        if git -c "http.${SERVER_URL}/.extraheader=AUTHORIZATION: basic ${auth}" fetch --no-tags --depth=1 "${SERVER_URL}/${REPO}" +refs/heads/main:refs/remotes/origin/main \
+          && git diff -z --no-renames --name-only refs/remotes/origin/main HEAD > "${changed}"; then
+          bash scripts/plan-mirror-ci.sh "$EVENT" "$REF" < "${changed}" >> "$GITHUB_OUTPUT"
+        else
+          bash scripts/plan-mirror-ci.sh "$EVENT" "$REF" --no-diff >> "$GITHUB_OUTPUT"
+        fi
+
+  report-pending:
+    name: Report pending to the source repository
+    if: github.repository == 'prageethwarnakci/intent-services'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout the scripts
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        sparse-checkout: scripts
+        persist-credentials: false
+
+    - name: Post the pending mirror-ci status
+      env:
+        GH_TOKEN: ${{ secrets.SOURCE_STATUS_TOKEN }}
+        SOURCE_REPO: prageethwarnak/im
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: bash scripts/post-mirror-ci-status.sh pending
+
+  ia-ms:
+    name: ia-ms build, tests and dependency scan
+    # Runs only when the plan selected it.
+    needs: plan
+    if: github.repository == 'prageethwarnakci/intent-services' && needs.plan.outputs.ia-ms == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+    # The mirror is public. LOG_MASK_VALUES (a secret in the mirror, one word per line, never written in a file)
+    # lists the words to hide; each is registered here and the runner then shows it as *** in the rest of this
+    # job's log. Unset in the source repository, so the step does nothing there.
+    - name: Hide the words in LOG_MASK_VALUES from this job's log
+      env:
+        LOG_MASK_VALUES: ${{ secrets.LOG_MASK_VALUES }}
+      run: |
+        while IFS= read -r word || [ -n "$word" ]; do
+          if [ -n "$word" ]; then
+            echo "::add-mask::$word"
+          fi
+        done <<< "$LOG_MASK_VALUES"
+
+    - name: Checkout code
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
+
+    # Java, Maven and Node come from the one devbox.json pin at the root of the mirror, so CI and local development
+    # agree.
+    - name: Install devbox
+      uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+      with:
+        project-path: .
+        enable-cache: true
+
+    # devbox's own cache covers the toolchain; Maven's dependency cache is a separate step.
+    - name: Cache Maven dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository
+        key: maven-deps-${{ hashFiles('codebases/ia-ms/pom.xml') }}
+        restore-keys: |
+          maven-deps-
+
+    # Kept apart from the Maven cache (keyed on pom.xml) so a routine dependency bump does not also invalidate the NVD
+    # database, which then has to re-sync fully. The key follows dependency.check.version.
+    - name: Cache OWASP dependency-check NVD database
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository/org/owasp/dependency-check-data
+        key: owasp-dependency-check-data-12.2.2
+        restore-keys: |
+          owasp-dependency-check-data-
+
+    # The mirror holds the masked tree, and masking can move line breaks, which the format check of the build would
+    # then reject. Formatting first keeps the check from failing on text the masking rewrote. The consequence: this
+    # run cannot catch unformatted source, which is checked by a build in the source repository.
+    - name: Format the masked sources
+      run: devbox run -- bash -c 'cd codebases/ia-ms && ./mvnw spotless:apply'
+
+    # A secret that is saved empty gives no error of its own, and the scan would then run without its authentication and
+    # still pass. So the job fails here when any of the three is empty, naming the variable and never a value.
+    - name: Require the OSS Index credentials
+      env:
+        OSS_INDEX_URL: ${{ secrets.OSS_INDEX_URL }}
+        OSS_INDEX_USERNAME: ${{ secrets.OSS_INDEX_USERNAME }}
+        OSS_INDEX_PASSWORD: ${{ secrets.OSS_INDEX_PASSWORD }}
+      run: |
+        for name in OSS_INDEX_URL OSS_INDEX_USERNAME OSS_INDEX_PASSWORD; do
+          if [ -z "${!name}" ]; then
+            echo "::error::The ${name} secret is not set, so the authenticated dependency scan cannot run."
+            exit 1
+          fi
+        done
+
+    - name: Verify build, SBOM, NVD, and KEV
+      run: devbox run -- bash -c 'cd codebases/ia-ms && ./mvnw -B -ntp -Psbom clean verify'
+      env:
+        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+    # The authenticated scan. It always runs: the step above fails the job when any of its three secrets is empty.
+    - name: Verify authenticated Sonatype OSS Index findings
+      run: devbox run -- bash -c 'cd codebases/ia-ms && ./mvnw -B -ntp -Psbom,oss-index clean verify'
+      env:
+        OSS_INDEX_URL: ${{ secrets.OSS_INDEX_URL }}
+        OSS_INDEX_USERNAME: ${{ secrets.OSS_INDEX_USERNAME }}
+        OSS_INDEX_PASSWORD: ${{ secrets.OSS_INDEX_PASSWORD }}
+        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+  ic-ms:
+    name: ic-ms build, tests and dependency scan
+    # Runs only when the plan selected it.
+    needs: plan
+    if: github.repository == 'prageethwarnakci/intent-services' && needs.plan.outputs.ic-ms == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+    # The mirror is public. LOG_MASK_VALUES (a secret in the mirror, one word per line, never written in a file)
+    # lists the words to hide; each is registered here and the runner then shows it as *** in the rest of this
+    # job's log. Unset in the source repository, so the step does nothing there.
+    - name: Hide the words in LOG_MASK_VALUES from this job's log
+      env:
+        LOG_MASK_VALUES: ${{ secrets.LOG_MASK_VALUES }}
+      run: |
+        while IFS= read -r word || [ -n "$word" ]; do
+          if [ -n "$word" ]; then
+            echo "::add-mask::$word"
+          fi
+        done <<< "$LOG_MASK_VALUES"
+
+    - name: Checkout code
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
+
+    # Java, Maven and Node come from the one devbox.json pin at the root of the mirror, so CI and local development
+    # agree.
+    - name: Install devbox
+      uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+      with:
+        project-path: .
+        enable-cache: true
+
+    # devbox's own cache covers the toolchain; Maven's dependency cache is a separate step.
+    - name: Cache Maven dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository
+        key: maven-deps-${{ hashFiles('codebases/ic-ms/pom.xml') }}
+        restore-keys: |
+          maven-deps-
+
+    # Kept apart from the Maven cache (keyed on pom.xml) so a routine dependency bump does not also invalidate the NVD
+    # database, which then has to re-sync fully. The key follows dependency.check.version.
+    - name: Cache OWASP dependency-check NVD database
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository/org/owasp/dependency-check-data
+        key: owasp-dependency-check-data-12.2.2
+        restore-keys: |
+          owasp-dependency-check-data-
+
+    # The mirror holds the masked tree, and masking can move line breaks, which the format check of the build would
+    # then reject. Formatting first keeps the check from failing on text the masking rewrote. The consequence: this
+    # run cannot catch unformatted source, which is checked by a build in the source repository.
+    - name: Format the masked sources
+      run: devbox run -- bash -c 'cd codebases/ic-ms && ./mvnw spotless:apply'
+
+    # A secret that is saved empty gives no error of its own, and the scan would then run without its authentication and
+    # still pass. So the job fails here when any of the three is empty, naming the variable and never a value.
+    - name: Require the OSS Index credentials
+      env:
+        OSS_INDEX_URL: ${{ secrets.OSS_INDEX_URL }}
+        OSS_INDEX_USERNAME: ${{ secrets.OSS_INDEX_USERNAME }}
+        OSS_INDEX_PASSWORD: ${{ secrets.OSS_INDEX_PASSWORD }}
+      run: |
+        for name in OSS_INDEX_URL OSS_INDEX_USERNAME OSS_INDEX_PASSWORD; do
+          if [ -z "${!name}" ]; then
+            echo "::error::The ${name} secret is not set, so the authenticated dependency scan cannot run."
+            exit 1
+          fi
+        done
+
+    - name: Verify build, SBOM, NVD, and KEV
+      run: devbox run -- bash -c 'cd codebases/ic-ms && ./mvnw -B -ntp -Psbom clean verify'
+      env:
+        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+    # The authenticated scan. It always runs: the step above fails the job when any of its three secrets is empty.
+    - name: Verify authenticated Sonatype OSS Index findings
+      run: devbox run -- bash -c 'cd codebases/ic-ms && ./mvnw -B -ntp -Psbom,oss-index clean verify'
+      env:
+        OSS_INDEX_URL: ${{ secrets.OSS_INDEX_URL }}
+        OSS_INDEX_USERNAME: ${{ secrets.OSS_INDEX_USERNAME }}
+        OSS_INDEX_PASSWORD: ${{ secrets.OSS_INDEX_PASSWORD }}
+        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+  icb-ms:
+    name: icb-ms build, tests and dependency scan
+    # Runs only when the plan selected it.
+    needs: plan
+    if: github.repository == 'prageethwarnakci/intent-services' && needs.plan.outputs.icb-ms == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+    # The mirror is public. LOG_MASK_VALUES (a secret in the mirror, one word per line, never written in a file)
+    # lists the words to hide; each is registered here and the runner then shows it as *** in the rest of this
+    # job's log. Unset in the source repository, so the step does nothing there.
+    - name: Hide the words in LOG_MASK_VALUES from this job's log
+      env:
+        LOG_MASK_VALUES: ${{ secrets.LOG_MASK_VALUES }}
+      run: |
+        while IFS= read -r word || [ -n "$word" ]; do
+          if [ -n "$word" ]; then
+            echo "::add-mask::$word"
+          fi
+        done <<< "$LOG_MASK_VALUES"
+
+    - name: Checkout code
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
+
+    # Java, Maven and Node come from the one devbox.json pin at the root of the mirror, so CI and local development
+    # agree.
+    - name: Install devbox
+      uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+      with:
+        project-path: .
+        enable-cache: true
+
+    # devbox's own cache covers the toolchain; Maven's dependency cache is a separate step.
+    - name: Cache Maven dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository
+        key: maven-deps-${{ hashFiles('codebases/icb-ms/pom.xml') }}
+        restore-keys: |
+          maven-deps-
+
+    # Kept apart from the Maven cache (keyed on pom.xml) so a routine dependency bump does not also invalidate the NVD
+    # database, which then has to re-sync fully. The key follows dependency.check.version.
+    - name: Cache OWASP dependency-check NVD database
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository/org/owasp/dependency-check-data
+        key: owasp-dependency-check-data-12.2.2
+        restore-keys: |
+          owasp-dependency-check-data-
+
+    # The mirror holds the masked tree, and masking can move line breaks, which the format check of the build would
+    # then reject. Formatting first keeps the check from failing on text the masking rewrote. The consequence: this
+    # run cannot catch unformatted source, which is checked by a build in the source repository.
+    - name: Format the masked sources
+      run: devbox run -- bash -c 'cd codebases/icb-ms && ./mvnw spotless:apply'
+
+    # A secret that is saved empty gives no error of its own, and the scan would then run without its authentication and
+    # still pass. So the job fails here when any of the three is empty, naming the variable and never a value.
+    - name: Require the OSS Index credentials
+      env:
+        OSS_INDEX_URL: ${{ secrets.OSS_INDEX_URL }}
+        OSS_INDEX_USERNAME: ${{ secrets.OSS_INDEX_USERNAME }}
+        OSS_INDEX_PASSWORD: ${{ secrets.OSS_INDEX_PASSWORD }}
+      run: |
+        for name in OSS_INDEX_URL OSS_INDEX_USERNAME OSS_INDEX_PASSWORD; do
+          if [ -z "${!name}" ]; then
+            echo "::error::The ${name} secret is not set, so the authenticated dependency scan cannot run."
+            exit 1
+          fi
+        done
+
+    - name: Verify build, SBOM, NVD, and KEV
+      run: devbox run -- bash -c 'cd codebases/icb-ms && ./mvnw -B -ntp -Psbom clean verify'
+      env:
+        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+    # The authenticated scan. It always runs: the step above fails the job when any of its three secrets is empty.
+    - name: Verify authenticated Sonatype OSS Index findings
+      run: devbox run -- bash -c 'cd codebases/icb-ms && ./mvnw -B -ntp -Psbom,oss-index clean verify'
+      env:
+        OSS_INDEX_URL: ${{ secrets.OSS_INDEX_URL }}
+        OSS_INDEX_USERNAME: ${{ secrets.OSS_INDEX_USERNAME }}
+        OSS_INDEX_PASSWORD: ${{ secrets.OSS_INDEX_PASSWORD }}
+        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+  id-ms:
+    name: id-ms build, tests and dependency scan
+    # Runs only when the plan selected it.
+    needs: plan
+    if: github.repository == 'prageethwarnakci/intent-services' && needs.plan.outputs.id-ms == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+    # The mirror is public. LOG_MASK_VALUES (a secret in the mirror, one word per line, never written in a file)
+    # lists the words to hide; each is registered here and the runner then shows it as *** in the rest of this
+    # job's log. Unset in the source repository, so the step does nothing there.
+    - name: Hide the words in LOG_MASK_VALUES from this job's log
+      env:
+        LOG_MASK_VALUES: ${{ secrets.LOG_MASK_VALUES }}
+      run: |
+        while IFS= read -r word || [ -n "$word" ]; do
+          if [ -n "$word" ]; then
+            echo "::add-mask::$word"
+          fi
+        done <<< "$LOG_MASK_VALUES"
+
+    - name: Checkout code
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
+
+    # Java, Maven and Node come from the one devbox.json pin at the root of the mirror, so CI and local development
+    # agree.
+    - name: Install devbox
+      uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+      with:
+        project-path: .
+        enable-cache: true
+
+    # devbox's own cache covers the toolchain; Maven's dependency cache is a separate step.
+    - name: Cache Maven dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository
+        key: maven-deps-${{ hashFiles('codebases/id-ms/pom.xml') }}
+        restore-keys: |
+          maven-deps-
+
+    # Kept apart from the Maven cache (keyed on pom.xml) so a routine dependency bump does not also invalidate the NVD
+    # database, which then has to re-sync fully. The key follows dependency.check.version.
+    - name: Cache OWASP dependency-check NVD database
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository/org/owasp/dependency-check-data
+        key: owasp-dependency-check-data-12.2.2
+        restore-keys: |
+          owasp-dependency-check-data-
+
+    # The mirror holds the masked tree, and masking can move line breaks, which the format check of the build would
+    # then reject. Formatting first keeps the check from failing on text the masking rewrote. The consequence: this
+    # run cannot catch unformatted source, which is checked by a build in the source repository.
+    - name: Format the masked sources
+      run: devbox run -- bash -c 'cd codebases/id-ms && ./mvnw spotless:apply'
+
+    # A secret that is saved empty gives no error of its own, and the scan would then run without its authentication and
+    # still pass. So the job fails here when any of the three is empty, naming the variable and never a value.
+    - name: Require the OSS Index credentials
+      env:
+        OSS_INDEX_URL: ${{ secrets.OSS_INDEX_URL }}
+        OSS_INDEX_USERNAME: ${{ secrets.OSS_INDEX_USERNAME }}
+        OSS_INDEX_PASSWORD: ${{ secrets.OSS_INDEX_PASSWORD }}
+      run: |
+        for name in OSS_INDEX_URL OSS_INDEX_USERNAME OSS_INDEX_PASSWORD; do
+          if [ -z "${!name}" ]; then
+            echo "::error::The ${name} secret is not set, so the authenticated dependency scan cannot run."
+            exit 1
+          fi
+        done
+
+    - name: Verify build, SBOM, NVD, and KEV
+      run: devbox run -- bash -c 'cd codebases/id-ms && ./mvnw -B -ntp -Psbom clean verify'
+      env:
+        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+    # The authenticated scan. It always runs: the step above fails the job when any of its three secrets is empty.
+    - name: Verify authenticated Sonatype OSS Index findings
+      run: devbox run -- bash -c 'cd codebases/id-ms && ./mvnw -B -ntp -Psbom,oss-index clean verify'
+      env:
+        OSS_INDEX_URL: ${{ secrets.OSS_INDEX_URL }}
+        OSS_INDEX_USERNAME: ${{ secrets.OSS_INDEX_USERNAME }}
+        OSS_INDEX_PASSWORD: ${{ secrets.OSS_INDEX_PASSWORD }}
+        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+  ii-ms:
+    name: ii-ms build, tests and dependency scan
+    # Runs only when the plan selected it.
+    needs: plan
+    if: github.repository == 'prageethwarnakci/intent-services' && needs.plan.outputs.ii-ms == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+    # The mirror is public. LOG_MASK_VALUES (a secret in the mirror, one word per line, never written in a file)
+    # lists the words to hide; each is registered here and the runner then shows it as *** in the rest of this
+    # job's log. Unset in the source repository, so the step does nothing there.
+    - name: Hide the words in LOG_MASK_VALUES from this job's log
+      env:
+        LOG_MASK_VALUES: ${{ secrets.LOG_MASK_VALUES }}
+      run: |
+        while IFS= read -r word || [ -n "$word" ]; do
+          if [ -n "$word" ]; then
+            echo "::add-mask::$word"
+          fi
+        done <<< "$LOG_MASK_VALUES"
+
+    - name: Checkout code
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
+
+    # Java, Maven and Node come from the one devbox.json pin at the root of the mirror, so CI and local development
+    # agree.
+    - name: Install devbox
+      uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+      with:
+        project-path: .
+        enable-cache: true
+
+    # devbox's own cache covers the toolchain; Maven's dependency cache is a separate step.
+    - name: Cache Maven dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository
+        key: maven-deps-${{ hashFiles('codebases/ii-ms/pom.xml') }}
+        restore-keys: |
+          maven-deps-
+
+    # Kept apart from the Maven cache (keyed on pom.xml) so a routine dependency bump does not also invalidate the NVD
+    # database, which then has to re-sync fully. The key follows dependency.check.version.
+    - name: Cache OWASP dependency-check NVD database
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/repository/org/owasp/dependency-check-data
+        key: owasp-dependency-check-data-12.2.2
+        restore-keys: |
+          owasp-dependency-check-data-
+
+    # The mirror holds the masked tree, and masking can move line breaks, which the format check of the build would
+    # then reject. Formatting first keeps the check from failing on text the masking rewrote. The consequence: this
+    # run cannot catch unformatted source, which is checked by a build in the source repository.
+    - name: Format the masked sources
+      run: devbox run -- bash -c 'cd codebases/ii-ms && ./mvnw spotless:apply'
+
+    # A secret that is saved empty gives no error of its own, and the scan would then run without its authentication and
+    # still pass. So the job fails here when any of the three is empty, naming the variable and never a value.
+    - name: Require the OSS Index credentials
+      env:
+        OSS_INDEX_URL: ${{ secrets.OSS_INDEX_URL }}
+        OSS_INDEX_USERNAME: ${{ secrets.OSS_INDEX_USERNAME }}
+        OSS_INDEX_PASSWORD: ${{ secrets.OSS_INDEX_PASSWORD }}
+      run: |
+        for name in OSS_INDEX_URL OSS_INDEX_USERNAME OSS_INDEX_PASSWORD; do
+          if [ -z "${!name}" ]; then
+            echo "::error::The ${name} secret is not set, so the authenticated dependency scan cannot run."
+            exit 1
+          fi
+        done
+
+    - name: Verify build, SBOM, NVD, and KEV
+      run: devbox run -- bash -c 'cd codebases/ii-ms && ./mvnw -B -ntp -Psbom clean verify'
+      env:
+        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+    # The authenticated scan. It always runs: the step above fails the job when any of its three secrets is empty.
+    - name: Verify authenticated Sonatype OSS Index findings
+      run: devbox run -- bash -c 'cd codebases/ii-ms && ./mvnw -B -ntp -Psbom,oss-index clean verify'
+      env:
+        OSS_INDEX_URL: ${{ secrets.OSS_INDEX_URL }}
+        OSS_INDEX_USERNAME: ${{ secrets.OSS_INDEX_USERNAME }}
+        OSS_INDEX_PASSWORD: ${{ secrets.OSS_INDEX_PASSWORD }}
+        NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+  conformance:
+    name: Intelligence adapter contract conformance (v1)
+    # Runs only when the plan selected it.
+    needs: plan
+    if: github.repository == 'prageethwarnakci/intent-services' && needs.plan.outputs.conformance == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+    # The mirror is public. LOG_MASK_VALUES (a secret in the mirror, one word per line, never written in a file)
+    # lists the words to hide; each is registered here and the runner then shows it as *** in the rest of this
+    # job's log. Unset in the source repository, so the step does nothing there.
+    - name: Hide the words in LOG_MASK_VALUES from this job's log
+      env:
+        LOG_MASK_VALUES: ${{ secrets.LOG_MASK_VALUES }}
+      run: |
+        while IFS= read -r word || [ -n "$word" ]; do
+          if [ -n "$word" ]; then
+            echo "::add-mask::$word"
+          fi
+        done <<< "$LOG_MASK_VALUES"
+
+    - name: Checkout code
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
+
+    # Node.js comes from the devbox.json pin at the root of the mirror.
+    - name: Install devbox
+      uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+      with:
+        project-path: .
+        enable-cache: true
+
+    # npm ci against the committed package-lock.json is the governed install path.
+    - name: Install npm dependencies
+      run: devbox run -- bash -c 'cd contracts/conformance/intelligence-adapter/v1 && npm ci'
+
+    - name: Lint
+      run: devbox run -- bash -c 'cd contracts/conformance/intelligence-adapter/v1 && npm run lint'
+
+    - name: Format check
+      run: devbox run -- bash -c 'cd contracts/conformance/intelligence-adapter/v1 && npm run format:check'
+
+    - name: Type check
+      run: devbox run -- bash -c 'cd contracts/conformance/intelligence-adapter/v1 && npm run typecheck'
+
+    - name: Tests with coverage thresholds
+      run: devbox run -- bash -c 'cd contracts/conformance/intelligence-adapter/v1 && npx vitest run --coverage'
+
+    - name: Conformance run on the v1 schemas and fixtures
+      run: >-
+        devbox run -- bash -c 'cd contracts/conformance/intelligence-adapter/v1 && npm run conformance --
+        --schemas ../../../schemas/intelligence-adapter/v1 --examples ../../../examples/intelligence-adapter/v1'
+
+    # Online, never --offline: an unrun scan is not evidence. Critical and high findings fail the build; a moderate
+    # finding is printed here and reviewed by a person before a merge; a low one is only recorded.
+    - name: Dependency vulnerability scan (npm audit)
+      run: devbox run -- bash -c 'cd contracts/conformance/intelligence-adapter/v1 && npm audit --audit-level=high'
+
+  report-to-source:
+    name: Report the result to the source repository
+    # After report-pending as well: otherwise a pending job that is queued while the others finish quickly could post
+    # last and leave the commit pending for good. After plan as well: its result and its selection decide which of the
+    # six results count.
+    needs: [plan, report-pending, ia-ms, ic-ms, icb-ms, id-ms, ii-ms, conformance]
+    # always(): a failed or cancelled job must still be reported, or the commit would wait forever.
+    if: ${{ always() && github.repository == 'prageethwarnakci/intent-services' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout the scripts
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        sparse-checkout: scripts
+        persist-credentials: false
+
+    - name: Post the final mirror-ci status
+      env:
+        GH_TOKEN: ${{ secrets.SOURCE_STATUS_TOKEN }}
+        SOURCE_REPO: prageethwarnak/im
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # The plan's own result and its selection: only the selected jobs count, and a plan that failed is an error.
+        PLAN_RESULT: ${{ needs.plan.result }}
+        PLAN_SELECTION: ${{ needs.plan.outputs.selection }}
+        # One variable per job, so a job that did not report cannot hide behind the others.
+        RESULT_IA_MS: ${{ needs.ia-ms.result }}
+        RESULT_IC_MS: ${{ needs.ic-ms.result }}
+        RESULT_ICB_MS: ${{ needs.icb-ms.result }}
+        RESULT_ID_MS: ${{ needs.id-ms.result }}
+        RESULT_II_MS: ${{ needs.ii-ms.result }}
+        RESULT_CONFORMANCE: ${{ needs.conformance.result }}
+      run: bash scripts/post-mirror-ci-status.sh final

@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: intent-assurance-ms
+  profiles:
+    group:
+      local: local
+      dev: dev
+  security:
+    user:
+      name: ${INTENT_SECURITY_USER:intent}
+      password: ${INTENT_SECURITY_PASSWORD:intent-local}
+logging:
+  structured:
+    format:
+      console: logstash
+      file: logstash
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,loggers
+  metrics:
+    export:
+      otlp:
+        enabled: true
+  otlp:
+    metrics:
+      export:
+        url: http://localhost:4318/v1/metrics
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        enabled: false
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: http://localhost:4318/v1/traces
+          # Boot 4.1.1's Transport enum only accepts GRPC/HTTP (relaxed-bound
+          # case-insensitively); the prior "http/protobuf" value no longer resolves and now
+          # fails context startup. HTTP is this transport's only non-gRPC option and defaults
+          # to protobuf encoding, so the wire behavior is unchanged.
+          transport: http
+      limits:
+        max-attributes: 64
+        max-attribute-value-length: 256
+
+intent:
+  external:
+    postgres:
+      enabled: false
+      host: localhost
+      port: 5432
+      database: intent
+      username: intent
+      schema: public
+    redis:
+      enabled: false
+      host: localhost
+      port: 6379
+      namespace: intent
+    kafka:
+      enabled: false
+      bootstrap-servers: localhost:9092
+      topic-prefix: t7.intent.management.events
+    aws-secrets-manager:
+      enabled: false
+      region: ap-southeast-2
+      secret-prefix: intent/
+
+server:
+  port: 8080

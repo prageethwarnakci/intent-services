@@ -1,0 +1,12 @@
+# Group authorization fixture: two groups bound to different keys, mode observe.
+mode: observe
+unconfiguredDefault: coarse-only
+groups:
+  g1:
+    roles: [busops]
+    specifications: [hospital-slice]
+    intents: [hospital-slice]
+  g2:
+    roles: [devops]
+    specifications: [campus-wifi]
+    intents: [campus-wifi]

@@ -1,0 +1,21 @@
+{
+  "$comment": "Contract section 5: an unavailable answer whose issue is kp-failed, the Knowledge Plane failed after the adapter's own retries and back-off. It carries no knowledge and no kpVersion.",
+  "requestId": "req-kp-001",
+  "correlationId": "corr-intent-create-001",
+  "specKey": "hospital-surgical-slice-spec",
+  "intentSpecification": {
+    "id": "ispec-hss-001",
+    "version": "1.20",
+    "major": 1
+  },
+  "intentId": "INT-HOSP-2026-001",
+  "intentVersion": "v1",
+  "status": "unavailable",
+  "issues": [
+    {
+      "code": "kp-failed",
+      "severity": "error",
+      "message": "The Knowledge Plane failed after the adapter's retries and back-off."
+    }
+  ]
+}

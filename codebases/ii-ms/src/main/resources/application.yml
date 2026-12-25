@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: intent-intelligence-ms
+  profiles:
+    group:
+      local: local
+      dev: dev
+  # Bound only when intent.external.postgres.enabled is true (PersistenceConfiguration).
+  datasource:
+    url: ${INTENT_DATASOURCE_URL}
+    username: ${INTENT_DATASOURCE_USERNAME}
+    password: ${INTENT_DATASOURCE_PASSWORD}
+    hikari:
+      data-source-properties:
+        # A constraint error would otherwise quote the whole row, stored event included.
+        logServerErrorDetail: false
+  security:
+    user:
+      name: ${INTENT_SECURITY_USER:intent}
+      password: ${INTENT_SECURITY_PASSWORD:intent-local}
+logging:
+  structured:
+    format:
+      console: logstash
+      file: logstash
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,loggers
+  metrics:
+    export:
+      otlp:
+        enabled: true
+  otlp:
+    metrics:
+      export:
+        url: http://localhost:4318/v1/metrics
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        enabled: false
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: http://localhost:4318/v1/traces
+          # Boot 4.1.1's Transport enum only accepts GRPC/HTTP (relaxed-bound
+          # case-insensitively); the prior "http/protobuf" value no longer resolves and now
+          # fails context startup. HTTP is this transport's only non-gRPC option and defaults
+          # to protobuf encoding, so the wire behavior is unchanged.
+          transport: http
+      limits:
+        max-attributes: 64
+        max-attribute-value-length: 256
+
+intent:
+  adapter:
+    # The domainCapability entries that bind a specKey, and optionally one major, to an
+    # intelligence adapter (contract section 2). No adapter is bound in any environment yet, so a
+    # lookup fails closed with KNOWLEDGE_LOOKUP_ERROR and no call.
+    domain-capabilities: []
+    # The most decoded bytes II MS reads of one adapter response, for every binding (contract
+    # section 8). Plain whole bytes; any other value stops the start.
+    response-size-cap: 4194304
+  external:
+    postgres:
+      enabled: false
+      host: localhost
+      port: 5432
+      database: intent
+      username: intent
+      schema: public
+    redis:
+      enabled: false
+      host: localhost
+      port: 6379
+      namespace: intent
+    kafka:
+      enabled: false
+      bootstrap-servers: localhost:9092
+      topic-prefix: t7.intent.management.events
+    aws-secrets-manager:
+      enabled: false
+      region: ap-southeast-2
+      secret-prefix: intent/
+
+server:
+  port: 8080

@@ -1,0 +1,29 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:intent;MODE=PostgreSQL;DATABASE_TO_UPPER=false;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
+intent:
+  security:
+    jwt-secret: ${INTENT_SECURITY_JWT_SECRET:intent-definition-ms-local-secret-1234567890}
+    issuer: ${INTENT_SECURITY_JWT_ISSUER:https://example-oex.local}
+    audience: ${INTENT_SECURITY_JWT_AUDIENCE:intent-definition-ms}
+    roles-claim: ${INTENT_SECURITY_ROLES_CLAIM:roles}
+  hub:
+    allow-http-callbacks: true
+    allow-private-network-callbacks: true
+  external:
+    postgres:
+      enabled: false
+    redis:
+      enabled: false
+    kafka:
+      enabled: false
+    aws-secrets-manager:
+      enabled: false
