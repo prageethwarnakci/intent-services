@@ -1,0 +1,7 @@
+# Group authorization fixture: the earlier file of a rollback. Group g1 reaches two keys.
+mode: enforce
+unconfiguredDefault: coarse-only
+groups:
+  g1:
+    roles: [busops]
+    specifications: [hospital-slice, campus-wifi]

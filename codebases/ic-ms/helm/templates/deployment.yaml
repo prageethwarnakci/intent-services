@@ -1,0 +1,173 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "intent-controller-ms.fullname" . }}
+  labels:
+    {{- include "intent-controller-ms.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "intent-controller-ms.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "intent-controller-ms.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        # The sha256 of the exact bytes of the mounted rules file (the rules text and the single
+        # final newline of the ConfigMap literal block), so a change to the rules is an ordinary
+        # rolling update and the annotation equals the hash a pod computes from the file.
+        checksum/group-authorization: {{ printf "%s\n" (include "intent-controller-ms.groupAuthorizationRules" .) | sha256sum | quote }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      containers:
+        - name: intent-controller-ms
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: {{ .Values.spring.profiles.active | quote }}
+            - name: INTENT_DATASOURCE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: datasource-url
+            - name: INTENT_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: datasource-username
+            - name: INTENT_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: datasource-password
+            - name: INTENT_SECURITY_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: jwt-secret
+            - name: INTENT_SECURITY_JWT_ISSUER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: jwt-issuer
+            - name: INTENT_SECURITY_JWT_AUDIENCE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: jwt-audience
+            {{- if eq .Values.spring.profiles.active "prod" }}
+            # PostgreSQL TLS: the prod profile sets sslmode=verify-full (ADR-020) and verifies the
+            # server certificate against this platform-delivered trust file.
+            - name: INTENT_DATASOURCE_SSL_ROOT_CERT
+              value: {{ required "datasource.sslRootCert is required when the prod profile is active" .Values.datasource.sslRootCert | quote }}
+            {{- else if .Values.datasource.sslRootCert }}
+            - name: INTENT_DATASOURCE_SSL_ROOT_CERT
+              value: {{ .Values.datasource.sslRootCert | quote }}
+            {{- end }}
+            - name: INTENT_CACHE_SINGLE_RESOURCE_TTL_SECONDS
+              value: {{ .Values.cache.singleResourceTtlSeconds | quote }}
+            - name: INTENT_CACHE_LIST_TTL_SECONDS
+              value: {{ .Values.cache.listTtlSeconds | quote }}
+            {{- if .Values.intent.external.kafka.enabled }}
+            - name: INTENT_EXTERNAL_KAFKA_BOOTSTRAP_SERVERS
+              value: {{ .Values.intent.external.kafka.bootstrapServers | quote }}
+            {{- end }}
+            {{- if .Values.intent.external.redis.enabled }}
+            - name: INTENT_REDIS_HOST
+              value: {{ .Values.intent.external.redis.host | quote }}
+            - name: INTENT_REDIS_PORT
+              value: {{ .Values.intent.external.redis.port | quote }}
+            {{- if eq .Values.spring.profiles.active "prod" }}
+            - name: INTENT_REDIS_CLUSTER_NODES
+              value: {{ required "intent.external.redis.clusterNodes is required when the prod profile is active" .Values.intent.external.redis.clusterNodes | quote }}
+            - name: INTENT_REDIS_SSL_ENABLED
+              value: {{ if .Values.intent.external.redis.sslEnabled }}"true"{{ else }}{{ fail "intent.external.redis.sslEnabled must be true when the prod profile is active" }}{{ end }}
+            - name: INTENT_REDIS_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: redis-username
+            - name: INTENT_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: redis-password
+            {{- else }}
+            - name: INTENT_REDIS_CLUSTER_NODES
+              value: {{ .Values.intent.external.redis.clusterNodes | quote }}
+            - name: INTENT_REDIS_SSL_ENABLED
+              value: {{ .Values.intent.external.redis.sslEnabled | quote }}
+            # Optional: a tier whose Redis has no login (local) leaves the keys out of the secret.
+            - name: INTENT_REDIS_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: redis-username
+                  optional: true
+            - name: INTENT_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: redis-password
+                  optional: true
+            {{- end }}
+            {{- end }}
+            - name: INTENT_ID_MS_BASE_URL
+              value: {{ .Values.intent.idMs.baseUrl | quote }}
+            - name: INTENT_ID_MS_SERVICE_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: id-ms-service-jwt-secret
+            - name: INTENT_ID_MS_SERVICE_JWT_ISSUER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: id-ms-service-jwt-issuer
+            - name: INTENT_ID_MS_SERVICE_JWT_AUDIENCE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name | quote }}
+                  key: id-ms-service-jwt-audience
+            # Group authorization (ADR-021): the rules file from this chart's own ConfigMap, mounted
+            # below, and the group IC MS asserts on every specification lookup. The group is a plain
+            # value, the same on every tier, never a secret.
+            - name: INTENT_AUTHORIZATION_GROUP_RULES_PATH
+              value: "/etc/intent/group-authorization/rules.yaml"
+            - name: INTENT_ID_MS_GROUP_ID
+              value: "platform-ic-ms"
+            {{- toYaml .Values.env | nindent 12 }}
+          volumeMounts:
+            # The directory is mounted read-only and without subPath. The service reads the file once
+            # at start-up; a change to the rules rolls the pods through the checksum annotation.
+            - name: group-authorization
+              mountPath: /etc/intent/group-authorization
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: group-authorization
+          configMap:
+            name: {{ include "intent-controller-ms.groupAuthorizationConfigMapName" . }}

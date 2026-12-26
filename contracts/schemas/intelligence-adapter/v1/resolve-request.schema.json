@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ime:intelligence-adapter:knowledge:v1:resolve-request",
+  "title": "ResolveRequest, Intelligence adapter knowledge resolution, contract v1",
+  "description": "The body II MS posts to the knowledge resource of an Intelligence adapter, POST {endpoint}/knowledge. Unknown members are allowed so that changes within v1 stay additive. The contract version is in the endpoint path, never in the body, and the call has no operation member.",
+  "type": "object",
+  "required": [
+    "requestId",
+    "correlationId",
+    "specKey",
+    "intentSpecification",
+    "intentId",
+    "intentVersion"
+  ],
+  "properties": {
+    "requestId": {
+      "description": "The request id; a retry repeats it.",
+      "$ref": "#/$defs/text"
+    },
+    "correlationId": {
+      "description": "The correlation id of the intent flow.",
+      "$ref": "#/$defs/text"
+    },
+    "specKey": {
+      "description": "The specification key of the intent.",
+      "$ref": "#/$defs/text"
+    },
+    "intentSpecification": {
+      "$ref": "#/$defs/intentSpecification",
+      "description": "The specification identity of the intent."
+    },
+    "intentId": {
+      "description": "The intent id.",
+      "$ref": "#/$defs/text"
+    },
+    "intentVersion": {
+      "description": "The runtime intent version.",
+      "$ref": "#/$defs/text"
+    }
+  },
+  "$ref": "#/$defs/resolve",
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "maxLength": 64
+    },
+    "intentSpecification": {
+      "description": "The intent specification identity: the opaque id, its version and major.",
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "major"
+      ],
+      "properties": {
+        "id": {
+          "description": "The opaque specification id ID MS assigned; for correlation and audit only.",
+          "$ref": "#/$defs/text"
+        },
+        "version": {
+          "description": "The specification version, MAJOR.MINOR.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]*\\.[1-9][0-9]*$",
+          "maxLength": 64,
+          "$comment": "MAJOR.MINOR as ID MS assigns it: major above 0, first activation <major>.1. The major must equal the number before the first dot; schemas cannot compare fields, so II MS and the adapter check it."
+        },
+        "major": {
+          "description": "The specification major; equals the number before the first dot of version.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "entity": {
+      "description": "An entity to ground: exactly one of term, id or members.",
+      "type": "object",
+      "required": [
+        "ref",
+        "kind",
+        "role"
+      ],
+      "properties": {
+        "ref": {
+          "description": "The entity's reference within this request.",
+          "$ref": "#/$defs/text"
+        },
+        "kind": {
+          "description": "The entity kind, such as location or device-pair.",
+          "$ref": "#/$defs/name"
+        },
+        "role": {
+          "description": "The entity's role in the intent.",
+          "$ref": "#/$defs/name"
+        },
+        "term": {
+          "description": "A name or alias to ground.",
+          "$ref": "#/$defs/text"
+        },
+        "id": {
+          "description": "A canonical id to ground.",
+          "$ref": "#/$defs/text"
+        },
+        "members": {
+          "description": "The members of a group entity.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "description": "One member of the group.",
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "description": "The member's canonical id.",
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "term"
+          ]
+        },
+        {
+          "required": [
+            "id"
+          ]
+        },
+        {
+          "required": [
+            "members"
+          ]
+        }
+      ]
+    },
+    "resolve": {
+      "required": [
+        "purpose",
+        "knowledgeRequired",
+        "freshness",
+        "limits"
+      ],
+      "properties": {
+        "purpose": {
+          "description": "Why II MS resolves: service-resolution, degraded-reselection or a domain value.",
+          "$ref": "#/$defs/name"
+        },
+        "scope": {
+          "description": "The scoping terms; further domain scope fields are allowed. Required unless the request carries context.",
+          "type": "object",
+          "required": [
+            "entities"
+          ],
+          "properties": {
+            "entities": {
+              "description": "The entities to ground.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/entity"
+              }
+            }
+          }
+        },
+        "context": {
+          "description": "The intent expression's context, exactly as II MS validated it. Sent only to an adapter whose binding has acceptsContext.",
+          "type": "object",
+          "$comment": "At most 64 KiB, 65,536 bytes, as compact UTF-8 JSON. Schemas cannot measure size, so II MS, the adapter and the conformance harness check it."
+        },
+        "knowledgeRequired": {
+          "description": "The knowledge kinds wanted, such as location-service, candidate-resources, capability-metrics, current-performance, historical-performance, sla, target-references, profile, or a domain kind.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "freshness": {
+          "description": "The freshness mode and the maximum age per knowledge kind.",
+          "type": "object",
+          "required": [
+            "mode",
+            "maxAgeSeconds"
+          ],
+          "properties": {
+            "mode": {
+              "description": "cached-ok or fresh-required.",
+              "enum": [
+                "cached-ok",
+                "fresh-required"
+              ]
+            },
+            "maxAgeSeconds": {
+              "description": "Seconds per knowledge kind, with a default.",
+              "type": "object",
+              "required": [
+                "default"
+              ],
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "limits": {
+          "description": "The response limits.",
+          "type": "object",
+          "required": [
+            "maxCandidates"
+          ],
+          "properties": {
+            "maxCandidates": {
+              "description": "The binding's candidate maximum: the most nodes the response may hold, counted at any depth within the response depth limit, each repeat included.",
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "context"
+      ]
+    },
+    {
+      "required": [
+        "scope"
+      ]
+    }
+  ],
+  "not": {
+    "$comment": "The contract version is in the endpoint path only, and the call has no operation member.",
+    "anyOf": [
+      {
+        "required": [
+          "contractVersion"
+        ]
+      },
+      {
+        "required": [
+          "operation"
+        ]
+      }
+    ]
+  }
+}

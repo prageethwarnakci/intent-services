@@ -1,0 +1,41 @@
+spring:
+  http:
+    converters:
+      # See src/main/resources/application.yml -- this test resource shadows it entirely on the
+      # test classpath (does not merge), so the same jackson2 preference must be repeated here.
+      preferred-json-mapper: jackson2
+  jpa:
+    open-in-view: false
+  datasource:
+    url: jdbc:h2:mem:intentcontroller-test;MODE=PostgreSQL;DATABASE_TO_UPPER=false;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
+intent:
+  security:
+    jwt-secret: intent-controller-ms-test-secret-1234567890
+    issuer: https://example-oex.test
+    audience: intent-controller-ms
+    roles-claim: roles
+  id-ms:
+    service-jwt-secret: intent-definition-ms-test-secret-1234567890
+    service-jwt-issuer: https://example-oex.test
+    service-jwt-audience: intent-definition-ms
+  hub:
+    relay:
+      # Every @SpringBootTest keeps the real WebhookDeliveryRelayService bean (and, unless a test
+      # explicitly mocks it, the real network-calling WebhookDeliverySender) wired into its
+      # context. The default 30s fixedDelay is short enough that CI-runner load can let the
+      # scheduled relay fire mid-test against whatever due WebhookDeliveryOutboxRecord rows a test
+      # happens to have inserted, driving a real DNS/HTTP attempt against a non-existent test
+      # host and non-deterministically exercising CallbackUrlValidator/JdkWebhookDeliverySender's
+      # fail-closed exception paths outside of any test's control. This mirrors the same
+      # class of Kafka-relay interference InternalEventOutboxRelayServiceTest already guards
+      # against with its own fixed-delay-ms override; a test that actually wants the webhook relay
+      # to fire during its run overrides this back down explicitly.
+      fixed-delay-ms: 3600000

@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.4.xsd"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.4.xsd https://dependency-check.github.io/DependencyCheck/dependency-suppression.1.4.xsd">
+    <!--
+        spring-boot-4-1-migration Task 4.5 (2026-09-13): this file previously carried 18
+        <suppress> blocks / 18 CVE entries against the Spring Boot 3.5.15 / Spring Framework
+        6.2.19 / Spring Security 6.5.11 OSS-EOL baseline (per inventory-ii-ms.md's Part B
+        classification: 7 EOL-line, 11 unrelated). After the bump to Spring Boot 4.1.1, a fresh
+        `-Psbom,oss-index clean verify` run confirmed all 7 EOL-line entries (CVE-2026-47890,
+        -47891, -47892, -59283, -59313, -47841, -59270) are now genuinely moot, retired outright,
+        not carried forward. The 4 opentelemetry-semconv entries (CVE-2026-39883, -24051, -39882,
+        -41178) are also genuinely moot: opentelemetry-semconv moved from 1.32.0 to 1.41.1 under
+        the new opentelemetry.version, and the fresh scan reports no finding against it at all,
+        confirmed by `dependency:tree` and the dependency-check report, also retired outright,
+        not re-pinned, contrary to design.md's Open-Questions-section expectation that this cohort
+        would need re-pinning rather than deletion (that expectation held for id-ms's/ic-ms's
+        equivalent findings but not for ii-ms's actual scan result).
+
+        The 2 kotlin-stdlib entries (CVE-2026-53914, CVE-2020-29582) are also retired: the
+        CVE-2020-29582 false positive does not reappear at the new kotlin-stdlib version, and
+        CVE-2026-53914, a genuine, currently-unpatched-at-the-Boot-managed-version finding, not
+        a false positive, is resolved by bumping kotlin.version to 2.4.20 (see pom.xml) rather
+        than suppressed, per guardrails Sec 12's "look for a patched version first."
+
+        5 of the original opentelemetry-proto entries persist at the new 1.10.0-alpha version
+        (opentelemetry.version 1.62.0 is unchanged by this migration, confirmed via
+        `dependency:tree`, matching id-ms's/ic-ms's finding that the OTel BOM version itself does
+        not move even though its internal proto sub-artifact version does); re-pinned below, not
+        re-derived from scratch. CVE-2026-54285 additionally now attributes to opentelemetry-api at
+        1.62.0 in this scan, mirroring the same attribution-drift pattern id-ms found and
+        documented; added as its own group-level rule.
+
+        Two brand-new CVSS >= 9 findings not part of the original 18 (kotlin-stdlib CVE-2026-53914
+        reappearing at 2.3.21, and four Tomcat CVEs at 11.0.24) were resolved by bumping
+        kotlin.version to 2.4.20 and tomcat.version to 11.0.25 respectively (both same-line patch
+        releases already on Maven Central), not suppressed. Three further new HIGH findings
+        (jackson-databind CVE-2026-68497/CVE-2026-19032, jackson-core CVE-2026-68498) were likewise
+        resolved via a same-line patch bump (jackson-bom 3.1.5 to 3.1.6) and need no suppression
+        entry at all. Three genuinely new findings with no available patched version,
+        logback-classic CVE-2026-19880, HdrHistogram CVE-2026-14683/-14686, and Spring Security's
+        CVE-2026-47838 (spring-security-web) / CVE-2026-47842 (spring-security-crypto), are
+        suppressed below with fresh, independently-checked reachability rationale (not copied
+        wholesale from id-ms's equivalent entries, though the underlying library versions and
+        conclusions match, since both services share the same Boot-managed dependency versions and
+        neither exercises the vulnerable code paths).
+    -->
+    <suppress until="2026-12-31Z">
+        <notes><![CDATA[
+            CVE-2026-19880 (path traversal via SiftingAppender with an MDC-based discriminator
+            feeding a nested FileAppender) requires an application to configure a
+            SiftingAppender/FileAppender pair via logback.xml/logback-spring.xml. II MS has no
+            such configuration anywhere: zero src/ hits for SiftingAppender, FileAppender and
+            discriminator, and no logging.file.name/logging.file.path in any application*.yml or
+            the Helm chart (checked 2026-09-13) -- logging remains console-only
+            (logging.structured.format.console in application.yml). No later fixed release is
+            viable: only 1.6.3 fixes the issue, and no Spring Boot line (3.5.15 or 4.1.1) manages
+            logback 1.6.x, so a standalone bump off the Boot-managed 1.5.38 line is not possible.
+            Reassess before expiry or on adoption of Spring Boot 4.2.x.
+            Re-checked 2026-10-02: reachability greps re-run (0 logback*.xml, 0
+            SiftingAppender/FileAppender/discriminator, 0 logging.file.*); NVD says
+            fixed 1.6.3 and lists 1.5.38 within the affected range (the scanner no
+            longer matches it in the 2026-10-02 ic-ms scan); newest 1.5.x on Maven
+            Central is 1.5.38; Boot 4.1.1 manages 1.5.38 (Boot 4.2.0-M2 manages 1.6.3).
+            Renewed, not removed: the real fix is Spring Boot 4.2 / logback 1.6.3.
+            Scope of the 2026-10-02 re-run: logback*.xml files under src and helm: 0;
+            grep SiftingAppender|FileAppender|discriminator over src and helm: 0 hits;
+            grep logging.file over src and helm: 0 hits.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/ch\.qos\.logback/logback-classic@1\.5\.38$</packageUrl>
+        <cve>CVE-2026-19880</cve>
+    </suppress>
+    <suppress until="2026-12-31Z">
+        <notes><![CDATA[
+            Same non-Java (OpenTelemetry .NET/Go/C++) false-positive rationale this artifact's
+            entries carried pre-migration: Dependency-Check maps the Java protocol-definition
+            artifact onto CPEs describing other-language OpenTelemetry implementations. II MS
+            contains only the Java opentelemetry-proto artifact (checked 2026-09-13). Re-pinned
+            from 1.5.0-alpha to 1.10.0-alpha (the version pulled transitively by
+            opentelemetry-exporter-otlp under Boot 4.1.1's own default opentelemetry.version
+            1.62.0 -- this service does not override opentelemetry.version explicitly and Boot
+            4.1.1 already manages it at the same value id-ms/ic-ms pin explicitly). One previously
+            suppressed CVE on this artifact, CVE-2026-41078, no longer appears in the fresh scan at
+            all and is not carried forward. Reassess before expiry or on adoption of Spring Boot 4.2.x.
+            Re-confirmed 2026-10-02: GHSA-w8rr-5gcm-pp58 (go), GHSA-g94r-2vxg-569j
+            (nuget), GHSA-5wrp-cwcj-q835 (go), OSV CVE-2026-44967 (cpp/go/js repos),
+            GHSA-8988-4f7v-96qf (npm) list no Maven package; false-positive premise
+            unchanged.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/io\.opentelemetry\.proto/opentelemetry-proto@1\.10\.0-alpha$</packageUrl>
+        <cve>CVE-2026-39882</cve>
+        <cve>CVE-2026-40894</cve>
+        <cve>CVE-2026-41178</cve>
+        <cve>CVE-2026-44967</cve>
+        <cve>CVE-2026-54285</cve>
+    </suppress>
+    <suppress until="2026-12-31Z">
+        <notes><![CDATA[
+            CVE-2026-54285 is an opentelemetry-js finding (npm @opentelemetry/core's
+            W3CBaggagePropagator.extract() missing an inbound size limit, fixed in npm 2.8.0); NVD
+            scopes it to target_sw=node.js, but Dependency-Check's OSS-Index match attributes it to
+            whichever io.opentelemetry* Java artifact happens to be scanned first -- confirmed here
+            landing on opentelemetry-api at 1.62.0 (this service's opentelemetry.version, unchanged
+            by the migration), in addition to the separate always-matching rule above for
+            opentelemetry-proto at the same CVE. Kept as its own group-level rule spanning every
+            io.opentelemetry artifact at 1.62.0 so either attribution target is covered regardless
+            of which one a given run picks, mirroring id-ms's/ic-ms's identical finding on the same
+            byte-identical opentelemetry.version. Reassess before expiry or on adoption of Spring Boot 4.2.x.
+            Re-confirmed 2026-10-02: GHSA-8988-4f7v-96qf affects npm @opentelemetry/core
+            only; 2026-10-02 ic-ms scan attributes it to opentelemetry-api 1.62.0 via
+            OSS Index.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/io\.opentelemetry/[^/]+@1\.62\.0$</packageUrl>
+        <cve>CVE-2026-54285</cve>
+    </suppress>
+    <suppress until="2026-12-31Z">
+        <notes><![CDATA[
+            HdrHistogram 2.2.2 is transitive runtime support for Micrometer. CVE-2026-14683/14686
+            require local, privileged manipulation of histogram decoding or DoubleHistogram input;
+            II MS does not invoke either path with external input -- zero src/ hits for
+            HdrHistogram, EncodableHistogram, DoubleHistogram or Histogram.decodeFromByteBuffer
+            (checked 2026-09-13). No later fixed release is published (2.2.2 remains the newest
+            Maven Central release for org.hdrhistogram:HdrHistogram, checked 2026-09-13). Reassess
+            before expiry or on adoption of Spring Boot 4.2.x.
+            Re-probed 2026-10-02: repo1.maven.org org/hdrhistogram/HdrHistogram maven-metadata latest=release=2.2.2 (lastUpdated 20240530); OSV
+            CVE-2026-14683/-14686 last_affected, no fixed version; reachability greps
+            re-run, 0 src hits for HdrHistogram/DoubleHistogram.
+            Full reachability grep re-run 2026-10-02:
+            HdrHistogram|EncodableHistogram|DoubleHistogram|decodeFromByteBuffer over
+            src: 0 hits.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/org\.hdrhistogram/HdrHistogram@2\.2\.2$</packageUrl>
+        <cve>CVE-2026-14683</cve>
+        <cve>CVE-2026-14686</cve>
+    </suppress>
+    <suppress until="2026-12-31Z">
+        <notes><![CDATA[
+            CVE-2026-47838 previously affected Spring Security through 6.5.10 (fixed at 6.5.11,
+            the version this service ran pre-migration); the finding persists unchanged in shape
+            on spring-security-web 7.1.1 -- far beyond any plausibly-affected range -- confirming
+            this is an overly broad CPE match rather than a genuinely affected version window
+            (the same conclusion id-ms/ic-ms independently reached for the identical finding on
+            the same Spring Security version). Reassess before expiry.
+            Reassessed 2026-10-02 (genuine false positive, version range): NVD and the GitHub
+            advisory list affected ranges that end before 7.1.1 (spring-security-web: <= 6.5.10,
+            patched 6.5.11); the 2026-10-02 dependency-check 12.2.2 run with the block removed
+            still reported the finding on 7.1.1 via a pivotal_software/vmware spring_security CPE,
+            not a version range.
+            Renew only with a dated re-check of the same ranges. Remove only after an
+            attribution re-test: re-run the online dependency-check scan twice with this
+            block temporarily removed (attribution has been inconsistent: 2026-10-02 one
+            run reported it active, the next run with the block present reported it
+            nowhere) and confirm it is absent both times, or on adoption of Spring Boot
+            4.2.x.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/org\.springframework\.security/spring-security-web@7\.1\.1$</packageUrl>
+        <cve>CVE-2026-47838</cve>
+    </suppress>
+    <suppress until="2026-12-31Z">
+        <notes><![CDATA[
+            CVE-2026-47842 (all-zero IV in AES/CBC mode via AesBytesEncryptor's two-arg
+            constructor, or a null IV generator with CBC mode) applies to spring-security-crypto
+            7.1.1: the vulnerable class ships on this version too (only deprecated in favour of
+            AesCbcBytesEncryptor/AesGcmBytesEncryptor, not removed). II MS does not use any of
+            these APIs: zero src/ hits for AesBytesEncryptor, Encryptors., BytesEncryptor and
+            TextEncryptor (checked 2026-09-13) -- authentication here is httpBasic() against an
+            in-memory user (security/SecurityConfig.java:28), which does not exercise this
+            encryption path. Reassess before expiry.
+            Reassessed 2026-10-02 (genuine false positive, version range): NVD lists affected
+            ranges that end before 7.1.1 (spring-security-crypto: 7.1.0 up to 7.1.0.1 exclusive
+            and 7.0.0 up to 7.0.6.1); the 2026-10-02 dependency-check 12.2.2 run with the block
+            removed still reported the finding on 7.1.1 via a pivotal_software/vmware
+            spring_security CPE, not a version range. This corrects the earlier note that the
+            finding still applies to 7.1.1.
+            Renew only with a dated re-check of the same ranges. Remove only after an
+            attribution re-test: re-run the online dependency-check scan twice with this
+            block temporarily removed (attribution has been inconsistent: 2026-10-02 one
+            run reported it active, the next run with the block present reported it
+            nowhere) and confirm it is absent both times, or on adoption of Spring Boot
+            4.2.x.
+            Reachability re-run 2026-10-02: grep
+            AesBytesEncryptor|Encryptors.|BytesEncryptor|TextEncryptor over src and
+            helm: 0 hits.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/org\.springframework\.security/spring-security-crypto@7\.1\.1$</packageUrl>
+        <cve>CVE-2026-47842</cve>
+    </suppress>
+</suppressions>
