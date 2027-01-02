@@ -1,0 +1,19 @@
+# Group authorization fixture of the unique-id tests (issue 652, task 2.22): mode enforce,
+# unconfiguredDefault coarse-only. uid1 is bound to the first key of each pair and uid2 to the second
+# key; the two keys of a pair derive the same plain id. Both groups hold busops and devops. A test
+# that needs no group seeds its rows through a group with no entry.
+mode: enforce
+unconfiguredDefault: coarse-only
+groups:
+  uid1:
+    roles: [busops, devops]
+    specifications:
+      - uid-enf-put.wifi
+      - uid-enf-patch.wifi
+      - uid-enf-mirror.wifi
+  uid2:
+    roles: [busops, devops]
+    specifications:
+      - uid-enf-put-wifi
+      - uid-enf-patch-wifi
+      - uid-enf-mirror-wifi

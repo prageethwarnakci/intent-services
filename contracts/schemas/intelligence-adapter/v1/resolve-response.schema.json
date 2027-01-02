@@ -1,0 +1,573 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ime:intelligence-adapter:knowledge:v1:resolve-response",
+  "title": "ResolveResponse, Intelligence adapter knowledge resolution, contract v1",
+  "description": "The body an Intelligence adapter returns with HTTP 200: the request echo, the outcome, and the knowledge (a profile and a tree of resource nodes). status is an open string: II MS treats a value it does not know as unavailable. Unknown members are allowed so that changes within v1 stay additive. The contract version is in the endpoint path, never in the body, and the call has no operation member.",
+  "type": "object",
+  "required": [
+    "requestId",
+    "correlationId",
+    "specKey",
+    "intentSpecification",
+    "intentId",
+    "intentVersion",
+    "status"
+  ],
+  "properties": {
+    "requestId": {
+      "description": "The request id; a retry repeats it.",
+      "$ref": "#/$defs/text"
+    },
+    "correlationId": {
+      "description": "The correlation id of the intent flow.",
+      "$ref": "#/$defs/text"
+    },
+    "specKey": {
+      "description": "The specification key of the intent.",
+      "$ref": "#/$defs/text"
+    },
+    "intentSpecification": {
+      "$ref": "#/$defs/intentSpecification",
+      "description": "The specification identity of the intent."
+    },
+    "intentId": {
+      "description": "The intent id.",
+      "$ref": "#/$defs/text"
+    },
+    "intentVersion": {
+      "description": "The runtime intent version.",
+      "$ref": "#/$defs/text"
+    },
+    "status": {
+      "description": "The most severe outcome; II MS treats an unknown value as unavailable.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "kpVersion": {
+      "$ref": "#/$defs/kpVersion",
+      "description": "The KP version every part of the response comes from."
+    },
+    "issues": {
+      "description": "Findings, such as stale, truncated, unsupported-knowledge, part-unavailable, kp-failed or still-resolving.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/issue"
+      }
+    },
+    "knowledge": {
+      "$ref": "#/$defs/knowledge",
+      "description": "The profile and the resource tree."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/resolveOk"
+      }
+    }
+  ],
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "intentSpecification": {
+      "description": "The intent specification identity: the opaque id, its version and major.",
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "major"
+      ],
+      "properties": {
+        "id": {
+          "description": "The opaque specification id ID MS assigned; for correlation and audit only.",
+          "$ref": "#/$defs/text"
+        },
+        "version": {
+          "description": "The specification version, MAJOR.MINOR.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]*\\.[1-9][0-9]*$",
+          "maxLength": 64,
+          "$comment": "MAJOR.MINOR as ID MS assigns it: major above 0, first activation <major>.1. The major must equal the number before the first dot; schemas cannot compare fields, so II MS and the adapter check it."
+        },
+        "major": {
+          "description": "The specification major; equals the number before the first dot of version.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "plainText": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "numbers": {
+      "description": "A map from name to number.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "stringList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "kpVersion": {
+      "description": "The KP version: the KP Master Config's configId and version, when it was generated, and how long the knowledge may be cached.",
+      "type": "object",
+      "required": [
+        "configId",
+        "version",
+        "generatedAt",
+        "validForSeconds"
+      ],
+      "properties": {
+        "configId": {
+          "description": "The KP Master Config id.",
+          "$ref": "#/$defs/text"
+        },
+        "version": {
+          "description": "The KP Master Config version. A Knowledge Plane with no governed configuration version reports the date of its loaded data.",
+          "$ref": "#/$defs/text"
+        },
+        "generatedAt": {
+          "description": "When the knowledge was generated.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "validForSeconds": {
+          "description": "The longest time the knowledge may be cached, in seconds.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "issue": {
+      "description": "A finding.",
+      "type": "object",
+      "required": [
+        "code",
+        "severity"
+      ],
+      "properties": {
+        "code": {
+          "description": "stale, truncated, unsupported-knowledge, part-unavailable, kp-failed, still-resolving or a domain code.",
+          "$ref": "#/$defs/text"
+        },
+        "severity": {
+          "description": "info, warning or error.",
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "ref": {
+          "description": "The request entity the finding is about.",
+          "$ref": "#/$defs/text"
+        },
+        "id": {
+          "description": "The resource the finding is about.",
+          "$ref": "#/$defs/text"
+        },
+        "message": {
+          "description": "Short plain text, never a raw upstream payload.",
+          "$ref": "#/$defs/plainText"
+        }
+      }
+    },
+    "reference": {
+      "description": "A target reference: names only.",
+      "type": "object",
+      "required": [
+        "target"
+      ],
+      "properties": {
+        "target": {
+          "description": "The target name; II MS checks it against the binding's allowedTargets.",
+          "$ref": "#/$defs/text"
+        },
+        "model": {
+          "description": "The optimiser model name.",
+          "$ref": "#/$defs/text"
+        },
+        "profile": {
+          "description": "The orchestrator or observer profile name.",
+          "$ref": "#/$defs/text"
+        }
+      }
+    },
+    "targetReferences": {
+      "description": "Target references by kind.",
+      "type": "object",
+      "properties": {
+        "optimiser": {
+          "description": "The optimiser target and model.",
+          "$ref": "#/$defs/reference"
+        },
+        "orchestrator": {
+          "description": "The orchestrator target and profile.",
+          "$ref": "#/$defs/reference"
+        },
+        "observer": {
+          "description": "The observer target and profile.",
+          "$ref": "#/$defs/reference"
+        }
+      }
+    },
+    "entityResult": {
+      "description": "The grounding result for one request entity.",
+      "type": "object",
+      "required": [
+        "ref",
+        "resolution"
+      ],
+      "properties": {
+        "ref": {
+          "description": "The request entity's ref.",
+          "$ref": "#/$defs/text"
+        },
+        "resolution": {
+          "description": "resolved, ambiguous, not-found or needs-enrichment.",
+          "enum": [
+            "resolved",
+            "ambiguous",
+            "not-found",
+            "needs-enrichment"
+          ]
+        },
+        "id": {
+          "description": "The canonical id.",
+          "$ref": "#/$defs/text"
+        },
+        "displayName": {
+          "description": "The friendly name.",
+          "$ref": "#/$defs/text"
+        },
+        "matchedBy": {
+          "description": "alias or id.",
+          "enum": [
+            "alias",
+            "id"
+          ]
+        },
+        "members": {
+          "description": "The result per group member.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "resolution"
+            ],
+            "properties": {
+              "id": {
+                "description": "The member's canonical id.",
+                "$ref": "#/$defs/text"
+              },
+              "resolution": {
+                "description": "The member's resolution.",
+                "enum": [
+                  "resolved",
+                  "ambiguous",
+                  "not-found",
+                  "needs-enrichment"
+                ]
+              }
+            }
+          }
+        },
+        "candidates": {
+          "description": "The possible matches of an ambiguous entity.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "description": "A candidate id.",
+                "$ref": "#/$defs/text"
+              },
+              "displayName": {
+                "description": "The candidate's friendly name.",
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        }
+      }
+    },
+    "node": {
+      "description": "A resource node: an object with both resourceId and resourceType, one shape at any depth within the response depth limit. A node sits only as an item of knowledge.resources or of a contains array; a relationship item has no resourceType and is not a node. A location service is a node too.",
+      "type": "object",
+      "required": [
+        "resourceId",
+        "resourceType"
+      ],
+      "properties": {
+        "resourceId": {
+          "description": "The node's id; the same id always means the same resource. Ids that differ only in the case of ASCII letters are the same id.",
+          "$ref": "#/$defs/text"
+        },
+        "resourceType": {
+          "description": "The node's type; a type the profile does not declare is accepted and has no meaning for II MS.",
+          "$ref": "#/$defs/text"
+        },
+        "resourceClass": {
+          "description": "The node's class; it selects the classSla default.",
+          "$ref": "#/$defs/text"
+        },
+        "roles": {
+          "$ref": "#/$defs/stringList",
+          "description": "The node's roles; a role the profile does not declare is accepted and has no meaning for II MS."
+        },
+        "attributes": {
+          "description": "Descriptive facts by name, as text.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/plainText"
+          }
+        },
+        "sla": {
+          "$ref": "#/$defs/numbers",
+          "description": "The node's own SLA values by target name; each name is in profile.targetNames."
+        },
+        "metrics": {
+          "description": "Readings on this node only: never inherited or rolled up.",
+          "type": "object",
+          "properties": {
+            "benchmark": {
+              "$ref": "#/$defs/numbers",
+              "description": "Design-time capability readings by metric name."
+            },
+            "current": {
+              "description": "Current readings.",
+              "type": "object",
+              "required": [
+                "observedAt",
+                "values"
+              ],
+              "properties": {
+                "observedAt": {
+                  "description": "When the readings were observed.",
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "window": {
+                  "description": "The observation window.",
+                  "$ref": "#/$defs/text"
+                },
+                "source": {
+                  "description": "Where the readings come from.",
+                  "$ref": "#/$defs/text"
+                },
+                "values": {
+                  "$ref": "#/$defs/numbers",
+                  "description": "The readings by metric name."
+                }
+              }
+            },
+            "historical": {
+              "description": "Historical readings.",
+              "type": "object",
+              "required": [
+                "period",
+                "statistic",
+                "values"
+              ],
+              "properties": {
+                "period": {
+                  "description": "The period the readings cover.",
+                  "$ref": "#/$defs/text"
+                },
+                "statistic": {
+                  "description": "The statistic, such as p95.",
+                  "$ref": "#/$defs/text"
+                },
+                "values": {
+                  "$ref": "#/$defs/numbers",
+                  "description": "The readings by metric name."
+                }
+              }
+            }
+          }
+        },
+        "relationships": {
+          "description": "Links to other nodes. A link is containment when its type's meaning in profile.relationshipTypes is containment; it then sits on the contained node and names its container.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "type",
+              "resourceId"
+            ],
+            "properties": {
+              "type": {
+                "description": "The relationship type; a type the profile does not declare is accepted and has no meaning for II MS.",
+                "$ref": "#/$defs/text"
+              },
+              "resourceId": {
+                "description": "The linked node's id.",
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "targetReferences": {
+          "$ref": "#/$defs/targetReferences",
+          "description": "The node's own target references. II MS uses them only on the node that resolves the request's scope entity, per kind ahead of profile.targetReferences; on any other node they are checked against allowedTargets and otherwise unused."
+        },
+        "contains": {
+          "description": "The nodes physically inside this one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      }
+    },
+    "profile": {
+      "description": "The domain vocabulary and defaults, declared once.",
+      "type": "object",
+      "properties": {
+        "resourceTypes": {
+          "description": "Each resource type the domain uses, with its description.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/plainText"
+          }
+        },
+        "roles": {
+          "description": "Each role the domain uses, with its description.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/plainText"
+          }
+        },
+        "targetNames": {
+          "description": "Each target name the domain supports, with its description; every sla key and every target-name key inside a classSla entry is one of them.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/plainText"
+          }
+        },
+        "relationshipTypes": {
+          "description": "Each relationship type the domain uses, with its meaning and description.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "meaning"
+            ],
+            "properties": {
+              "meaning": {
+                "description": "What the link states, read from the node that carries it to the node it names.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "description": {
+                "description": "An optional description, or an empty string.",
+                "$ref": "#/$defs/plainText"
+              }
+            }
+          }
+        },
+        "perResourceEvaluationEnabled": {
+          "description": "The domain's per-resource evaluation flag; absent means false.",
+          "type": "boolean"
+        },
+        "classSla": {
+          "description": "Default SLA values by resourceClass, then by target name; each target name is in targetNames.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/numbers"
+          }
+        },
+        "targetReferences": {
+          "$ref": "#/$defs/targetReferences",
+          "description": "The domain's default target references."
+        }
+      }
+    },
+    "knowledge": {
+      "description": "The knowledge: the profile and the top-level resource nodes.",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "$ref": "#/$defs/profile",
+          "description": "The domain profile, with the parts requested; absent when the domain has none."
+        },
+        "resources": {
+          "description": "The top-level resource nodes; each holds its children in contains.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      }
+    },
+    "resolveOk": {
+      "required": [
+        "kpVersion",
+        "completeness",
+        "entities",
+        "knowledge"
+      ],
+      "properties": {
+        "completeness": {
+          "description": "complete for an ok resolve.",
+          "const": "complete"
+        },
+        "entities": {
+          "description": "One grounding result per request entity.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entityResult"
+          }
+        },
+        "knowledge": {
+          "required": [
+            "resources"
+          ]
+        },
+        "unresolved": {
+          "description": "Terms KP could not ground.",
+          "type": "array"
+        }
+      }
+    }
+  },
+  "not": {
+    "$comment": "The contract version is in the endpoint path only, and the call has no operation member.",
+    "anyOf": [
+      {
+        "required": [
+          "contractVersion"
+        ]
+      },
+      {
+        "required": [
+          "operation"
+        ]
+      }
+    ]
+  }
+}

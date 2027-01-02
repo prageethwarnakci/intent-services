@@ -1,0 +1,81 @@
+spring:
+  application:
+    name: intent-callback-ms
+  profiles:
+    group:
+      local: local
+      dev: dev
+  security:
+    user:
+      name: ${INTENT_SECURITY_USER:intent}
+      password: ${INTENT_SECURITY_PASSWORD:intent-local}
+logging:
+  structured:
+    format:
+      console: logstash
+      file: logstash
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,loggers
+  metrics:
+    export:
+      otlp:
+        enabled: true
+  otlp:
+    metrics:
+      export:
+        url: http://localhost:4318/v1/metrics
+  tracing:
+    sampling:
+      probability: 1.0
+    # Boot 4.1.1 migration (spring-boot-4-1-migration Task 6.1, finding B6): this key was
+    # unrecognised dead configuration under Boot 3.5.15 and becomes live/honoured under 4.1.1
+    # (management.tracing.export.otlp.enabled, spring-boot-micrometer-tracing-opentelemetry).
+    # Deliberately kept `false`, matching this service's own intent.observability.tracing default
+    # (ObservabilityProperties.Tracing defaults otlp-export-enabled to false) -- no OTel collector
+    # is guaranteed reachable in every environment this service runs in, so tracing export stays
+    # opt-in per environment rather than defaulting to on.
+    export:
+      otlp:
+        enabled: false
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: http://localhost:4318/v1/traces
+          # Boot 4.1.1 migration (Task 6.1, finding B6): also dead under Boot 3.5.15, now bound to
+          # org.springframework.boot...otlp.Transport (HTTP|GRPC only). The prior value
+          # (`http/protobuf`) is not a valid enum constant and would fail property binding at
+          # context startup now that this key is actually read -- corrected to `http`.
+          transport: http
+      limits:
+        max-attributes: 64
+        max-attribute-value-length: 256
+
+intent:
+  external:
+    postgres:
+      enabled: false
+      host: localhost
+      port: 5432
+      database: intent
+      username: intent
+      schema: public
+    redis:
+      enabled: false
+      host: localhost
+      port: 6379
+      namespace: intent
+    kafka:
+      enabled: false
+      bootstrap-servers: localhost:9092
+      topic-prefix: t7.intent.management.events
+    aws-secrets-manager:
+      enabled: false
+      region: ap-southeast-2
+      secret-prefix: intent/
+
+server:
+  port: 8080

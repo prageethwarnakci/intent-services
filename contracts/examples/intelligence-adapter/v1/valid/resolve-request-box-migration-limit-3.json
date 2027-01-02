@@ -1,0 +1,48 @@
+{
+  "requestId": "req-kp-101",
+  "correlationId": "corr-boxmig-001",
+  "specKey": "box-migration-spec",
+  "intentSpecification": {
+    "id": "ispec-boxmig-001",
+    "version": "1.1",
+    "major": 1
+  },
+  "intentId": "INT-BOXMIG-2026-001",
+  "intentVersion": "v1",
+  "purpose": "network-device-migration",
+  "scope": {
+    "entities": [
+      {
+        "ref": "s1",
+        "kind": "device-pair",
+        "role": "migration-source",
+        "members": [
+          {
+            "id": "box-1"
+          },
+          {
+            "id": "box-2"
+          }
+        ]
+      }
+    ]
+  },
+  "knowledgeRequired": [
+    "services-on-ports",
+    "containment",
+    "capability-metrics",
+    "current-performance",
+    "sla",
+    "target-references",
+    "profile"
+  ],
+  "freshness": {
+    "mode": "fresh-required",
+    "maxAgeSeconds": {
+      "default": 60
+    }
+  },
+  "limits": {
+    "maxCandidates": 3
+  }
+}

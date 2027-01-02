@@ -1,0 +1,25 @@
+groups:
+  group1:
+    intents:
+    - hospital-slice
+    roles:
+    - devops
+    - busops
+    specifications:
+    - hospital-slice
+  platform-ic-ms:
+    peerIdentities:
+    - ic-ms
+    platform: true
+    roles:
+    - devops
+    specifications:
+    - '*'
+  slice-governance:
+    roles:
+    - devops
+    specifications:
+    - hospital-slice
+    - campus-wifi
+mode: enforce
+unconfiguredDefault: deny

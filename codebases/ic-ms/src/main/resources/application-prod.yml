@@ -1,0 +1,23 @@
+# ADR-020: the connection to the managed PostgreSQL requires TLS with full server certificate
+# verification, whatever the JDBC URL held in the secret says (ProdDatasourceUrlGuard refuses a URL
+# that carries a TLS parameter). The certificate bundle is platform trust configuration;
+# sslrootcert names the delivered file.
+spring:
+  datasource:
+    hikari:
+      data-source-properties:
+        sslmode: verify-full
+        sslrootcert: ${INTENT_DATASOURCE_SSL_ROOT_CERT}
+
+intent:
+  external:
+    postgres:
+      enabled: true
+    # IC MS actively produces (IntentValidatedEvent, IntentReportCreateEvent, webhook outbox
+    # relay) and consumes (IntentRejectedEvent, IntentAssuranceEvent) Kafka events -- unlike an
+    # optional dependency, Kafka is required whenever this profile is active.
+    kafka:
+      enabled: true
+    # ADR-019: production runs the read cache on Redis, shared by every replica.
+    redis:
+      enabled: true

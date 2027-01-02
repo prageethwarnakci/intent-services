@@ -1,0 +1,258 @@
+{
+  "$comment": "Harness rule: spe-1 names SVC-1 as its container and svc-1 names spe-1; ids that differ only in the case of ASCII letters are one id, so the two contain each other.",
+  "requestId": "req-kp-101",
+  "correlationId": "corr-boxmig-001",
+  "specKey": "box-migration-spec",
+  "intentSpecification": {
+    "id": "ispec-boxmig-001",
+    "version": "1.1",
+    "major": 1
+  },
+  "intentId": "INT-BOXMIG-2026-001",
+  "intentVersion": "v1",
+  "status": "ok",
+  "completeness": "complete",
+  "kpVersion": {
+    "configId": "box-migration-kp-v1",
+    "version": "1.0",
+    "generatedAt": "2026-09-14T20:10:00+10:00",
+    "validForSeconds": 120
+  },
+  "entities": [
+    {
+      "ref": "s1",
+      "resolution": "resolved",
+      "id": "source-pair-1",
+      "matchedBy": "id",
+      "members": [
+        {
+          "id": "box-1",
+          "resolution": "resolved"
+        },
+        {
+          "id": "box-2",
+          "resolution": "resolved"
+        }
+      ]
+    }
+  ],
+  "unresolved": [],
+  "issues": [],
+  "knowledge": {
+    "profile": {
+      "resourceTypes": {
+        "device": "A network box.",
+        "port": "A port on a device.",
+        "service": "A customer service, written once and linked to the boxes and ports it uses."
+      },
+      "roles": {
+        "service-path": "A device on the path of a service."
+      },
+      "relationshipTypes": {
+        "supportedBy": {
+          "meaning": "containment",
+          "description": "A box that supports the service, an SPE included."
+        },
+        "carriedOn": {
+          "meaning": "containment",
+          "description": "A port the service rides on."
+        }
+      },
+      "targetNames": {
+        "maxDowntimeMinutes": "",
+        "minAvailabilityPercent": "",
+        "maxMigrationDurationHours": "",
+        "minLinkSpeedMbps": "Lowest link speed the service is sold at."
+      },
+      "perResourceEvaluationEnabled": true,
+      "classSla": {
+        "critical-gold": {
+          "minAvailabilityPercent": 99.99
+        },
+        "standard": {
+          "minAvailabilityPercent": 99.5
+        },
+        "best-effort": {
+          "minAvailabilityPercent": 99.0
+        }
+      },
+      "targetReferences": {
+        "optimiser": {
+          "target": "optimiser",
+          "model": "box-migration-plan-v1"
+        },
+        "orchestrator": {
+          "target": "manual-field-planner",
+          "profile": "box-migration-relink-v1"
+        },
+        "observer": {
+          "target": "t7-observability-platform",
+          "profile": "box-migration-service-assurance-v1"
+        }
+      }
+    },
+    "resources": [
+      {
+        "resourceId": "box-1",
+        "resourceType": "device",
+        "contains": [
+          {
+            "resourceId": "box-1/ethernet-port-2",
+            "resourceType": "port",
+            "attributes": {
+              "accessTechnology": "ethernet"
+            },
+            "sla": {
+              "minLinkSpeedMbps": 1000
+            },
+            "metrics": {
+              "benchmark": {
+                "linkSpeedMbps": 10000,
+                "availabilityPercent": 99.995
+              },
+              "current": {
+                "observedAt": "2026-09-14T20:09:30+10:00",
+                "window": "PT5M",
+                "source": "telemetry",
+                "values": {
+                  "linkSpeedMbps": 10000,
+                  "serviceCount": 2
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "resourceId": "box-2",
+        "resourceType": "device",
+        "contains": [
+          {
+            "resourceId": "box-2/internet-port-1",
+            "resourceType": "port",
+            "attributes": {
+              "accessTechnology": "internet"
+            },
+            "sla": {
+              "minAvailabilityPercent": 99.5
+            }
+          },
+          {
+            "resourceId": "box-2/internet-port-2",
+            "resourceType": "port",
+            "attributes": {
+              "accessTechnology": "internet"
+            },
+            "sla": {
+              "minAvailabilityPercent": 99.9
+            }
+          }
+        ]
+      },
+      {
+        "resourceId": "spe-1",
+        "resourceType": "device",
+        "attributes": {
+          "deviceType": "spe"
+        },
+        "relationships": [
+          {
+            "type": "supportedBy",
+            "resourceId": "SVC-1"
+          }
+        ]
+      },
+      {
+        "resourceId": "svc-1",
+        "resourceType": "service",
+        "resourceClass": "critical-gold",
+        "metrics": {
+          "benchmark": {
+            "linkSpeedMbps": 1000,
+            "availabilityPercent": 99.99
+          },
+          "current": {
+            "observedAt": "2026-09-14T20:09:30+10:00",
+            "window": "PT5M",
+            "source": "telemetry",
+            "values": {
+              "availabilityPercent": 99.993,
+              "linksTotal": 1
+            }
+          }
+        },
+        "relationships": [
+          {
+            "type": "supportedBy",
+            "resourceId": "box-1"
+          },
+          {
+            "type": "supportedBy",
+            "resourceId": "spe-1"
+          },
+          {
+            "type": "carriedOn",
+            "resourceId": "box-1/ethernet-port-2"
+          }
+        ]
+      },
+      {
+        "resourceId": "svc-3",
+        "resourceType": "service",
+        "resourceClass": "standard",
+        "sla": {
+          "minLinkSpeedMbps": 1000
+        },
+        "metrics": {
+          "benchmark": {
+            "linkSpeedMbps": 1000,
+            "availabilityPercent": 99.6
+          },
+          "current": {
+            "observedAt": "2026-09-14T20:09:30+10:00",
+            "window": "PT5M",
+            "source": "telemetry",
+            "values": {
+              "linksTotal": 2
+            }
+          }
+        },
+        "relationships": [
+          {
+            "type": "supportedBy",
+            "resourceId": "box-2"
+          },
+          {
+            "type": "carriedOn",
+            "resourceId": "box-2/internet-port-1"
+          },
+          {
+            "type": "carriedOn",
+            "resourceId": "box-2/internet-port-2"
+          }
+        ]
+      },
+      {
+        "resourceId": "svc-5",
+        "resourceType": "service",
+        "resourceClass": "best-effort",
+        "metrics": {
+          "benchmark": {
+            "linkSpeedMbps": 1000,
+            "availabilityPercent": 99.5
+          }
+        },
+        "relationships": [
+          {
+            "type": "supportedBy",
+            "resourceId": "box-1"
+          },
+          {
+            "type": "carriedOn",
+            "resourceId": "box-1/ethernet-port-2"
+          }
+        ]
+      }
+    ]
+  }
+}

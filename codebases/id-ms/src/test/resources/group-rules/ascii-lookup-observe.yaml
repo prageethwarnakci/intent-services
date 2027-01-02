@@ -1,0 +1,14 @@
+# Group authorization fixture: an entry whose id holds the letter k, for the ASCII-only lower-casing tests.
+# Mode observe, unconfiguredDefault coarse-only. g1 holds busops and the shared key; gk1 holds busops and
+# the key kelvin-slice, which no other group lists, so a request served as gk1 is a request for that key.
+mode: observe
+unconfiguredDefault: coarse-only
+groups:
+  g1:
+    roles: [busops]
+    specifications: [shared-slice]
+    intents: [shared-slice]
+  gk1:
+    roles: [busops]
+    specifications: [kelvin-slice]
+    intents: [kelvin-slice]

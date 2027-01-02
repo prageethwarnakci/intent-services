@@ -1,0 +1,50 @@
+{
+  "$comment": "context is a string, not an object. Valid before v1 defined context, so rejecting it is the one exception to the additive-only rule.",
+  "requestId": "req-kp-101",
+  "correlationId": "corr-boxmig-001",
+  "specKey": "box-migration-spec",
+  "intentSpecification": {
+    "id": "ispec-boxmig-001",
+    "version": "1.1",
+    "major": 1
+  },
+  "intentId": "INT-BOXMIG-2026-001",
+  "intentVersion": "v1",
+  "purpose": "network-device-migration",
+  "scope": {
+    "entities": [
+      {
+        "ref": "s1",
+        "kind": "device-pair",
+        "role": "migration-source",
+        "members": [
+          {
+            "id": "box-1"
+          },
+          {
+            "id": "box-2"
+          }
+        ]
+      }
+    ]
+  },
+  "context": "legacy",
+  "knowledgeRequired": [
+    "services-on-ports",
+    "containment",
+    "capability-metrics",
+    "current-performance",
+    "sla",
+    "target-references",
+    "profile"
+  ],
+  "freshness": {
+    "mode": "fresh-required",
+    "maxAgeSeconds": {
+      "default": 60
+    }
+  },
+  "limits": {
+    "maxCandidates": 500
+  }
+}
