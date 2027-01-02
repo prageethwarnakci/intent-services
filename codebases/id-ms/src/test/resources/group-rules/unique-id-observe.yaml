@@ -1,0 +1,18 @@
+# Group authorization fixture of the unique-id tests (issue 652, task 2.22): mode observe,
+# unconfiguredDefault coarse-only. Same groups and key pairs as unique-id-enforce.yaml, with the
+# keys of the observe class so that the two classes never share a row of the shared test database.
+mode: observe
+unconfiguredDefault: coarse-only
+groups:
+  uid1:
+    roles: [busops, devops]
+    specifications:
+      - uid-obs-put.wifi
+      - uid-obs-patch.wifi
+      - uid-obs-mirror.wifi
+  uid2:
+    roles: [busops, devops]
+    specifications:
+      - uid-obs-put-wifi
+      - uid-obs-patch-wifi
+      - uid-obs-mirror-wifi

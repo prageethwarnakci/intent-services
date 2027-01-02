@@ -1,0 +1,15 @@
+# Group authorization fixture: roles and one shared key. Mode observe, unconfiguredDefault coarse-only.
+# g1 holds busops and the shared key, g2 holds devops and the same key, g3 holds hubops only.
+mode: observe
+unconfiguredDefault: coarse-only
+groups:
+  g1:
+    roles: [busops]
+    specifications: [shared-slice]
+    intents: [shared-slice]
+  g2:
+    roles: [devops]
+    specifications: [shared-slice]
+    intents: [shared-slice]
+  g3:
+    roles: [hubops]

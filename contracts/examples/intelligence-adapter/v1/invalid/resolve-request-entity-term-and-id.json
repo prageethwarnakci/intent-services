@@ -1,0 +1,46 @@
+{
+  "$comment": "An entity carries both term and id; exactly one of term, id or members is allowed.",
+  "requestId": "req-kp-001",
+  "correlationId": "corr-intent-create-001",
+  "specKey": "hospital-surgical-slice-spec",
+  "intentSpecification": {
+    "id": "ispec-hss-001",
+    "version": "1.20",
+    "major": 1
+  },
+  "intentId": "INT-HOSP-2026-001",
+  "intentVersion": "v1",
+  "purpose": "service-resolution",
+  "scope": {
+    "entities": [
+      {
+        "ref": "e1",
+        "kind": "location",
+        "role": "service-location",
+        "term": "Sydney Hospital",
+        "id": "AU-NSW-SYD-HOSP-001"
+      }
+    ],
+    "serviceType": "surgical-connectivity",
+    "serviceClass": "critical-gold"
+  },
+  "knowledgeRequired": [
+    "location-service",
+    "candidate-resources",
+    "capability-metrics",
+    "current-performance",
+    "sla",
+    "target-references",
+    "profile"
+  ],
+  "freshness": {
+    "mode": "cached-ok",
+    "maxAgeSeconds": {
+      "default": 30,
+      "current-performance": 10
+    }
+  },
+  "limits": {
+    "maxCandidates": 200
+  }
+}

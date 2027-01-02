@@ -1,0 +1,42 @@
+# Local kind cluster only -- never for a real deployment. It reaches the in-mesh PostgreSQL and a
+# plain, credential-free standalone Redis, both protected by the mesh's STRICT mTLS instead of
+# application-level TLS. The prod guards are @Profile(prod) and do not apply here.
+spring:
+  datasource:
+    url: ${INTENT_DATASOURCE_URL}
+    username: ${INTENT_DATASOURCE_USERNAME}
+    password: ${INTENT_DATASOURCE_PASSWORD}
+    driver-class-name: ${INTENT_DATASOURCE_DRIVER:org.postgresql.Driver}
+    hikari:
+      # The same lock timeout as the prod profile: a lock wait that lasts longer than this many
+      # milliseconds fails with SQLSTATE 55P03 and is answered as 409 CONCURRENT_MODIFICATION. It is
+      # set only in the profiles that reach PostgreSQL, because H2 takes the statement as its own
+      # session lock timeout and would replace the wait that the tests and the local profile choose.
+      #
+      # The same statement sets statement_timeout, the longest any single statement may run, in
+      # milliseconds (default 30000): a statement cancelled by it, also while it waits for a lock,
+      # is answered as 503 ID_MS_DATABASE_UNAVAILABLE.
+      connection-init-sql: SET lock_timeout = ${INTENT_DATASOURCE_LOCK_TIMEOUT_MS:5000}; SET statement_timeout = ${INTENT_DATASOURCE_STATEMENT_TIMEOUT_MS:30000}
+
+intent:
+  security:
+    # The local tier's key, issuer and audience, which the kind chart passes in. No default: an
+    # unset or blank one stops start-up.
+    jwt-secret: ${INTENT_SECURITY_JWT_SECRET:}
+    issuer: ${INTENT_SECURITY_JWT_ISSUER:}
+    audience: ${INTENT_SECURITY_JWT_AUDIENCE:}
+    gateway:
+      # The mesh identity of the kind gateway in front of ID MS, which the kind chart passes in, so
+      # a call through that gateway is a gateway call. No default: unset, start-up stops.
+      identity: ${INTENT_SECURITY_GATEWAY_IDENTITY:}
+  external:
+    postgres:
+      enabled: true
+    redis:
+      enabled: true
+      host: ${INTENT_REDIS_HOST:localhost}
+      port: ${INTENT_REDIS_PORT:6379}
+      cluster-nodes: ${INTENT_REDIS_CLUSTER_NODES:}
+      ssl-enabled: ${INTENT_REDIS_SSL_ENABLED:false}
+      username: ${INTENT_REDIS_USERNAME:}
+      password: ${INTENT_REDIS_PASSWORD:}

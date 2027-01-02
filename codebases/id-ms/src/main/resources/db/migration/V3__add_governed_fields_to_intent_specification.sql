@@ -1,0 +1,10 @@
+alter table intent_specification add column name varchar(512);
+alter table intent_specification add column description varchar(4096);
+alter table intent_specification add column is_bundle boolean default false not null;
+alter table intent_specification add column valid_for_json varchar(65535);
+alter table intent_specification add column related_party_json varchar(65535);
+alter table intent_specification add column spec_characteristic_json varchar(65535);
+alter table intent_specification add column expression_specification_json varchar(65535);
+alter table intent_specification add column target_entity_schema_json varchar(65535);
+alter table intent_specification add column intent_behaviour_json varchar(65535);
+alter table intent_specification add column intent_layer varchar(64);
